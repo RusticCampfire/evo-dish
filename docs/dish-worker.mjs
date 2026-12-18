@@ -4,6 +4,7 @@ import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=6";
 const RATE_INTERVAL = 750;
 const HISTORY_INTERVAL = 10;
 const HISTORY_LIMIT = 501;
+const SUCCESS_WINDOW = 100;
 const RUN_FORMAT = "evo-dish-run";
 
 class Run {
@@ -39,7 +40,7 @@ class Run {
     this.recentBirths += row.births;
     this.recentAttempts += row.reproductionAttempts;
     this.recent.push(row);
-    if (this.recent.length > 100) {
+    if (this.recent.length > SUCCESS_WINDOW) {
       const oldest = this.recent.shift();
       this.recentBirths -= oldest.births;
       this.recentAttempts -= oldest.reproductionAttempts;
@@ -117,8 +118,8 @@ let frame = 0, waitingForFrame = 0;
 let reason = "paused";
 
 function publish(wait = false) {
-  const {sim, totals, history, latest, peak} = run;
-  const sample = run.sample();
+  const {sim, totals, history, latest, peak, recentBirths, recentAttempts} = run;
+  const sample = {...run.sample(), recentBirths, recentAttempts};
   let maxGeneration = null;
   for (const entity of sim.entities) maxGeneration = Math.max(maxGeneration ?? 0, entity.generation);
   lastFrame = performance.now();

@@ -23,7 +23,7 @@ const loadRun = byId("load-run");
 const runFile = byId("run-file");
 const fileStatus = byId("file-status");
 const editor = mountEditor(tune);
-const worker = new Worker(new URL("./dish-worker.mjs?v=6", import.meta.url), {type: "module"});
+const worker = new Worker(new URL("./dish-worker.mjs?v=7", import.meta.url), {type: "module"});
 const whole = new Intl.NumberFormat();
 const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumSignificantDigits: 3});
 const compact = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 4});
@@ -127,6 +127,7 @@ function observe() {
     ["Food stock", sample.foodStock], ["Mean stored energy", sample.meanEnergy],
     ["Mean reproduction bias", sample.meanBias], ["Mean energy weight", sample.meanEnergyWeight],
     ["Growths / attempts", display(latest?.growths ?? 0) + " / " + display(latest?.growthAttempts ?? 0)],
+    ["Births / attempts (whole run)", display(totals.births) + " / " + display(totals.reproductionAttempts)],
     ["Stirs this tick", latest?.stirs ?? 0], ["Sudden deaths (total)", totals.suddenDeaths, whole],
     ["Persistence deaths (total)", totals.persistenceDeaths, whole], ["Food in this tick", latest?.foodProduced ?? 0],
     ["Food eaten this tick", latest?.foodConsumed ?? 0], ["Food recycled this tick", latest?.foodRecycled ?? 0],
@@ -167,11 +168,11 @@ function focusCell(index) {
 
 function paint() {
   if (!snapshot) return;
-  const {sample, totals, settings, seed, cells} = snapshot;
+  const {sample, settings, seed, cells} = snapshot;
   byId("tick").textContent = display(sample.tick);
   byId("population").textContent = display(sample.population);
-  byId("reproduction").textContent = display(totals.births) + " / " + display(totals.reproductionAttempts);
-  byId("efficiency").textContent = display(totals.reproductionAttempts ? totals.births / totals.reproductionAttempts : null, percent);
+  byId("reproduction").textContent = display(sample.recentBirths) + " / " + display(sample.recentAttempts);
+  byId("efficiency").textContent = display(sample.efficiency, percent);
   byId("height").textContent = display(sample.meanMutationHeight, percent);
   byId("width").textContent = display(sample.meanMutationWidth, compact);
   byId("dish-size").textContent = cells.length + " hexes";
