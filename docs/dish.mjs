@@ -1,3 +1,4 @@
+import {reproductionProfile} from "./reproduction-profile.mjs";
 import {mountEditor} from "./dish-settings.mjs";
 import {VERSION} from "./simulation/model.mjs";
 
@@ -395,9 +396,10 @@ function drawChart(latest) {
   const sigmoid = metric.value === "sigmoid";
   byId("sigmoid-note").hidden = !sigmoid;
   if (sigmoid) {
-    drawSigmoid(latest);
+    drawSigmoid();
     return;
   }
+  chart.setAttribute("aria-label", "Selected simulation history");
   const {ctx, width, height} = surface(chart);
   const name = metric.value;
   const {history} = snapshot;
@@ -451,40 +453,92 @@ function drawChart(latest) {
   }
 }
 
-function drawSigmoid(latest) {
+
+let lastProfileFrame;
+let lastProfile;
+
+function drawSigmoid() {
   const {ctx, width, height} = surface(chart);
-  const left = 56, right = width - 18, top = 14, bottom = height - 23;
+  const left = 56, right = width - 18, top = 14, bottom = height - 38;
+  const {entities, settings} = snapshot;
+  const fee = settings.params.reproductionCost;
+  const note = byId("sigmoid-note");
   ctx.font = "11px ui-monospace, Consolas, monospace";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#aab9ae";
-  if (latest.population === 0) {
+  if (!entities.length) {
+    ctx.textAlign = "left";
     ctx.fillText("No living entities", left, (top + bottom) / 2);
+    note.hidden = true;
+    chart.setAttribute("aria-label", "Reproduction sigmoid, no living entities");
     return;
   }
+  if (lastProfileFrame !== snapshot || lastProfile.fee !== fee) {
+    lastProfile = reproductionProfile(entities, fee);
+    lastProfileFrame = snapshot;
+  }
+  const {points, upper, sampled} = lastProfile;
+  const x = energy => left + energy / upper * (right - left);
+  const y = probability => bottom - probability * (bottom - top);
+  const short = width < 430;
+  const axisMax = display(upper, compact);
+  const description = "Mean attempt probability and middle 80% of living entities";
+  chart.setAttribute("aria-label", description + ", stored energy from 0 to " + axisMax +
+    ", reproduction fee " + display(fee, compact));
+  const sampleNote = sampled === entities.length ? "" : " · " + whole.format(sampled) + " sampled";
+  note.textContent = description + " · Dashed line marks the reproduction fee" + sampleNote;
+  note.hidden = false;
+
   ctx.textAlign = "right";
   ctx.strokeStyle = "#33423a";
+  ctx.lineWidth = 1;
   for (const probability of [0, .25, .5, .75, 1]) {
-    const y = bottom - probability * (bottom - top);
+    const row = y(probability);
     ctx.beginPath();
-    ctx.moveTo(left, y);
-    ctx.lineTo(right, y);
+    ctx.moveTo(left, row);
+    ctx.lineTo(right, row);
     ctx.stroke();
-    ctx.fillText(display(probability, percent), left - 8, y);
+    ctx.fillText(display(probability, percent), left - 8, row);
   }
-  const upper = Math.max(1, Math.min(Number.MAX_VALUE, latest.meanEnergy * 2));
+
   ctx.beginPath();
-  for (let i = 0; i <= 160; i++) {
-    const fraction = i / 160;
-    const logit = latest.meanBias + latest.meanEnergyWeight * (upper * fraction);
-    const odds = Math.exp(-Math.abs(logit));
-    const probability = (logit >= 0 ? 1 : odds) / (1 + odds);
-    ctx.lineTo(left + fraction * (right - left), bottom - probability * (bottom - top));
+  for (const point of points) ctx.lineTo(x(point.energy), y(point.high));
+  for (let i = points.length - 1; i >= 0; i--) {
+    const point = points[i];
+    ctx.lineTo(x(point.energy), y(point.low));
   }
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = "#b7eead";
+  ctx.closePath();
+  ctx.fillStyle = "rgb(183 238 173 / .18)";
+  ctx.fill();
+
+  ctx.save();
+  ctx.strokeStyle = "#cfaf7e";
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(x(fee), top);
+  ctx.lineTo(x(fee), bottom);
   ctx.stroke();
-  ctx.textAlign = "left";
-  ctx.fillText("Stored energy", left, height - 9);
-  ctx.textAlign = "right";
-  ctx.fillText(display(upper, compact), right, height - 9);
+  ctx.restore();
+
+  ctx.beginPath();
+  for (const point of points) ctx.lineTo(x(point.energy), y(point.mean));
+  ctx.strokeStyle = "#b7eead";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = "#aab9ae";
+  const intervals = short ? 2 : 4;
+  for (let i = 0; i <= intervals; i++) {
+    const value = upper * (i / intervals);
+    ctx.textAlign = i === 0 ? "left" : i === intervals ? "right" : "center";
+    ctx.fillText(display(value, compact), x(value), bottom + 12);
+  }
+  ctx.textAlign = "center";
+  ctx.fillText("Stored energy", (left + right) / 2, height - 8);
+
+  const label = "Fee " + display(fee, compact);
+  const labelOnRight = right - x(fee) >= ctx.measureText(label).width + 6;
+  ctx.textAlign = labelOnRight ? "left" : "right";
+  ctx.fillStyle = "#cfaf7e";
+  ctx.fillText(label, x(fee) + (labelOnRight ? 5 : -5), top + 11);
 }
