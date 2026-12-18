@@ -51,18 +51,35 @@ const dialog = byId("preset-dialog");
 const notes = byId("settings-note");
 const fields = Object.fromEntries(["setup", "params", "mutation"].map(key => [key, new Map()]));
 const saved = new Map();
+const liveTimers = new Map();
+
+function cancelEdit(input) {
+  clearTimeout(liveTimers.get(input));
+  liveTimers.delete(input);
+}
+
+function cancelScheduled() {
+  for (const timer of liveTimers.values()) clearTimeout(timer);
+  liveTimers.clear();
+}
 
 function note(message, error = false) {
   notes.textContent = message;
   notes.classList.toggle("error", error);
 }
 
-function mountGroups() {
+function mountGroups(onLiveEdit) {
   const groups = byId("parameter-groups");
   for (const [title, section, definitions] of GROUPS) {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
     summary.textContent = title;
+    if (section === "params") {
+      const scope = document.createElement("span");
+      scope.className = "version";
+      scope.textContent = " · Live";
+      summary.append(scope);
+    }
     const container = document.createElement("div");
     container.className = "parameter-fields";
     for (const [key, label, unit, min, max, step = "any"] of definitions) {
@@ -99,7 +116,31 @@ function mountGroups() {
     details.append(summary, container);
     groups.append(details);
   }
-  groups.addEventListener("input", () => selectPreset(""));
+  const liveField = input => fields.params.get(input.id) === input;
+  function commit(input) {
+    cancelEdit(input);
+    try {
+      onLiveEdit({[input.id]: readField(input)});
+    } catch (error) {
+      note(error.message, true);
+    }
+  }
+
+  groups.addEventListener("input", ({target}) => {
+    selectPreset("");
+    if (!liveField(target)) return;
+    cancelEdit(target);
+    if (target.validity.valid) liveTimers.set(target, setTimeout(() => commit(target), 350));
+  });
+  groups.addEventListener("change", ({target}) => {
+    if (liveField(target)) commit(target);
+  });
+  groups.addEventListener("keydown", event => {
+    if (event.key === "Enter" && liveField(event.target)) {
+      event.preventDefault();
+      commit(event.target);
+    }
+  });
 }
 
 function selectPreset(value) {
@@ -108,21 +149,23 @@ function selectPreset(value) {
 }
 
 function writeFields(settings) {
+  cancelScheduled();
   for (const [section, entries] of Object.entries(fields)) {
     for (const [key, input] of entries) input.value = settings[section][key];
   }
 }
 
+function readField(input) {
+  if (!input.validity.valid) {
+    input.closest("details").open = true;
+    input.reportValidity();
+    throw new Error("Check the value for " + input.labels[0].firstChild.textContent.toLowerCase() + ".");
+  }
+  return input.type === "number" ? input.valueAsNumber : input.value;
+}
+
 function readSection(section) {
-  const read = ([key, input]) => {
-    if (!input.validity.valid) {
-      input.closest("details").open = true;
-      input.reportValidity();
-      throw new Error("Check the value for " + input.labels[0].firstChild.textContent.toLowerCase() + ".");
-    }
-    return [key, input.type === "number" ? input.valueAsNumber : input.value];
-  };
-  return Object.fromEntries(Array.from(fields[section], read));
+  return Object.fromEntries(Array.from(fields[section], ([key, input]) => [key, readField(input)]));
 }
 
 function readSettings() {
@@ -166,7 +209,7 @@ function mountPresets() {
     if (key === "default") writeFields(defaults);
     else if (key === "scarce") writeFields(settingsFor({params: {foodMean: 1.5, foodSD: 8}}));
     else writeFields(saved.get(key.slice(6)));
-    note("Preset loaded into the fields. Apply live parameters or start a new run.");
+    note("Preset loaded. Apply all live values or start a new run.");
   });
   const input = byId("settings-file");
   byId("import-settings").addEventListener("click", () => input.click());
@@ -177,7 +220,7 @@ function mountPresets() {
     try {
       writeFields(settingsFromFile(JSON.parse(await file.text())));
       selectPreset("");
-      note("Settings loaded into the fields. Apply live parameters or start a new run.");
+      note("Settings loaded. Apply all live values or start a new run.");
     } catch (error) {
       note(error.message, true);
     }
@@ -224,12 +267,12 @@ function mountPresets() {
   });
 }
 
-export function mountEditor() {
-  mountGroups();
+export function mountEditor(onLiveEdit) {
+  mountGroups(onLiveEdit);
   writeFields(defaults);
   mountPresets();
   return {
-    note, readSettings, readLiveSettings,
+    note, readSettings, readLiveSettings, cancelScheduled,
     readSeed() {
       if (!seed.reportValidity()) throw new Error("Enter a seed for the new run.");
       return seed.value;

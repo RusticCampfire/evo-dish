@@ -51,7 +51,7 @@ class Run {
   }
 
   tune(params) {
-    this.sim.settings = settingsFor({...this.sim.settings, params});
+    this.sim.settings = settingsFor({...this.sim.settings, params: {...this.sim.settings.params, ...params}});
     const change = {tick: this.sim.tick, params: this.sim.settings.params};
     if (this.changes.at(-1)?.tick === change.tick) this.changes[this.changes.length - 1] = change;
     else this.changes.push(change);
@@ -222,6 +222,10 @@ self.onmessage = async ({data}) => {
       return;
     }
     if (!run) return;
+    if (data.type === "reset") {
+      await replace({type: "new", seed: run.sim.seed, settings: run.sim.settings});
+      return;
+    }
 
     switch (data.type) {
       case "run":
@@ -254,9 +258,13 @@ self.onmessage = async ({data}) => {
         schedule(Math.max(0, nextTick - performance.now()));
         break;
       case "tune":
+        if (Object.entries(data.params).every(([key, value]) => run.sim.settings.params[key] === value)) break;
         run.tune(data.params);
         postMessage({type: "tuned", settings: run.sim.settings, tick: run.sim.tick});
         if (!running) publish();
+        break;
+      case "download-settings":
+        postMessage({type: "settings", settings: run.sim.settings});
         break;
       case "save":
         if (reason === "error") throw new Error("Reset the failed simulation before saving a run.");

@@ -1,5 +1,5 @@
 import {reproductionProfile} from "./reproduction-profile.mjs";
-import {mountEditor} from "./dish-settings.mjs";
+import {mountEditor} from "./dish-settings.mjs?v=2";
 import {VERSION} from "./simulation/model.mjs";
 
 const byId = id => document.getElementById(id);
@@ -22,8 +22,8 @@ const saveRun = byId("save-run");
 const loadRun = byId("load-run");
 const runFile = byId("run-file");
 const fileStatus = byId("file-status");
-const editor = mountEditor();
-const worker = new Worker(new URL("./dish-worker.mjs", import.meta.url), {type: "module"});
+const editor = mountEditor(tune);
+const worker = new Worker(new URL("./dish-worker.mjs?v=2", import.meta.url), {type: "module"});
 const whole = new Intl.NumberFormat();
 const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumSignificantDigits: 3});
 const compact = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 4});
@@ -83,7 +83,12 @@ function command(type) {
   send(type);
 }
 
+function tune(params) {
+  if (!loading && snapshot && reason !== "error") send("tune", {params});
+}
+
 function replace(type, values) {
+  editor.cancelScheduled();
   request = type;
   loading = true;
   setStatus();
@@ -215,9 +220,15 @@ worker.addEventListener("message", ({data}) => {
       setStatus();
       paint();
       break;
-    case "tuned":
+    case "tuned": {
+      const feeChanged = snapshot.settings.params.reproductionCost !== data.settings.params.reproductionCost;
       editor.note("Live parameters applied after tick " + display(data.tick) + ".");
       snapshot.settings = data.settings;
+      if (feeChanged && metric.value === "sigmoid") drawChart(snapshot.sample);
+      break;
+    }
+    case "settings":
+      saveJson("evo-dish-settings.json", data.settings);
       break;
     case "saved":
       saveJson("evo-dish-run-" + data.saved.tick + ".json", data.saved);
@@ -245,7 +256,7 @@ worker.addEventListener("error", event => {
 
 play.addEventListener("click", () => command(running ? "pause" : "run"));
 step.addEventListener("click", () => command("step"));
-reset.addEventListener("click", () => replace("new", {seed: snapshot.seed, settings: snapshot.settings}));
+reset.addEventListener("click", () => replace("reset"));
 for (const control of [speed, refresh, pauseAt]) control.addEventListener("change", timing);
 byId("setup").noValidate = true;
 byId("setup").addEventListener("submit", event => {
@@ -259,12 +270,12 @@ byId("setup").addEventListener("submit", event => {
 });
 apply.addEventListener("click", () => {
   try {
-    send("tune", {params: editor.readLiveSettings()});
+    tune(editor.readLiveSettings());
   } catch (error) {
     editor.note(error.message, true);
   }
 });
-download.addEventListener("click", () => saveJson("evo-dish-settings.json", snapshot.settings));
+download.addEventListener("click", () => send("download-settings"));
 saveRun.addEventListener("click", () => send("save"));
 loadRun.addEventListener("click", () => runFile.click());
 runFile.addEventListener("change", async () => {

@@ -12,7 +12,7 @@ Evo Dish simulates entities feeding, growing and reproducing in a stirred hex di
 
 The Web Worker advances the simulation independently of the display. Target speed, including Max, controls how quickly it tries to advance. Display refresh controls how often the map, readings and chart update. Actual TPS counts completed ticks over elapsed time. Every tick mode waits for the display before advancing again. Set a future pause tick to stop on that tick.
 
-Apply live parameters to update food, stirring, metabolism, growth and division at a tick boundary. Founder and inheritance inputs apply when starting a new run. Settings files contain model parameters. A saved run also records the seed, completed tick and live parameter changes, so opening it replays that run with this engine version. Long runs take time to replay.
+Edits to environment, metabolism, growth and reproduction take effect at a tick boundary. Use **Apply all live values** to apply those fields from a loaded preset to the current run. Founder and inheritance inputs apply when starting a new run. Settings files contain model parameters. A saved run also records the seed, completed tick and live parameter changes, so opening it replays that run with this engine version. Long runs take time to replay.
 
 ## Headless engine
 

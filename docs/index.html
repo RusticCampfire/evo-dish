@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#111916">
   <title>Evo Dish</title>
   <link rel="stylesheet" href="./dish.css?v=3">
-  <script type="module" src="./dish.mjs?v=4"></script>
+  <script type="module" src="./dish.mjs?v=5"></script>
 </head>
 <body>
   <header class="site-header">
@@ -133,9 +133,10 @@
             </select>
             <label for="seed">Seed</label>
             <input id="seed" name="seed" value="evo-dish-01" required spellcheck="false">
+            <p class="form-note">Live fields update as you edit. Founder and inheritance settings apply to new runs.</p>
             <div id="parameter-groups"></div>
             <div class="form-actions">
-              <button type="button" id="apply" disabled>Apply live parameters</button>
+              <button type="button" id="apply" disabled>Apply all live values</button>
               <button type="submit" id="start" disabled>Start new run</button>
             </div>
             <div class="form-actions file-actions">
@@ -145,7 +146,6 @@
               <button type="button" id="remove-preset" hidden>Delete preset</button>
               <input type="file" id="settings-file" accept=".json,.evoset,application/json" hidden>
             </div>
-            <p class="form-note">Apply live to environment, metabolism, growth and reproduction. Start a new run for founder or inheritance changes.</p>
             <p class="form-note" id="settings-note" role="status"></p>
             <p class="active-run" id="active-run"></p>
           </form>
