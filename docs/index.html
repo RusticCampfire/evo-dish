@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111916">
   <title>Evo Dish</title>
-  <link rel="stylesheet" href="./dish.css">
-  <script type="module" src="./dish.mjs"></script>
+  <link rel="stylesheet" href="./dish.css?v=2">
+  <script type="module" src="./dish.mjs?v=2"></script>
 </head>
 <body>
   <header class="site-header">
@@ -22,29 +22,89 @@
         <h1>Adaptive mutation</h1>
         <p>Watch copying errors change as entities succeed or fail to divide.</p>
       </div>
-      <p class="status" id="status" role="status">Loading</p>
+      <div class="run-status">
+        <p class="status" id="status" role="status">Loading</p>
+        <output id="tps" title="Completed simulation ticks per second">Actual TPS <strong>—</strong></output>
+      </div>
     </div>
     <div class="workspace">
-      <section class="panel dish" aria-labelledby="dish-heading">
-        <header class="panel-heading">
-          <h2 id="dish-heading">Hex dish</h2>
-          <div class="legend"><span>Food stock</span><span>Entities</span></div>
-        </header>
-        <canvas id="dish" aria-label="Hex dish with food stocks and living entities"></canvas>
-        <div class="transport">
-          <button type="button" class="primary" id="play" disabled>Run</button>
-          <button type="button" id="step" disabled>Step</button>
-          <button type="button" id="reset" disabled>Reset run</button>
-          <label class="speed" for="speed">Speed
-            <select id="speed">
-              <option value="10">10 ticks/s</option>
-              <option value="60" selected>60 ticks/s</option>
-              <option value="240">240 ticks/s</option>
-              <option value="960">960 ticks/s</option>
+      <div class="lab-column">
+        <section class="panel dish" aria-labelledby="dish-heading">
+          <header class="panel-heading">
+            <h2 id="dish-heading">Hex dish <span id="dish-size" class="version"></span></h2>
+            <div class="legend"><span>Food stock</span><span>Entities</span></div>
+          </header>
+          <canvas id="dish" tabindex="0" aria-label="Hex dish. Click a hex or use the arrow keys to inspect it."></canvas>
+          <div class="transport">
+            <button type="button" class="primary" id="play" disabled>Run</button>
+            <button type="button" id="step" disabled>Step</button>
+            <button type="button" id="reset" disabled>Reset run</button>
+            <label class="speed" for="speed">Target speed
+              <select id="speed">
+                <option value="1">1 tick/s</option>
+                <option value="5">5 ticks/s</option>
+                <option value="10">10 ticks/s</option>
+                <option value="25">25 ticks/s</option>
+                <option value="60" selected>60 ticks/s</option>
+                <option value="240">240 ticks/s</option>
+                <option value="960">960 ticks/s</option>
+                <option value="0">Max</option>
+              </select>
+            </label>
+            <label class="speed" for="refresh">Display refresh
+              <select id="refresh">
+                <option value="0">Every tick</option>
+                <option value="100">0.1 s</option>
+                <option value="500" selected>0.5 s</option>
+                <option value="1000">1 s</option>
+                <option value="2000">2 s</option>
+                <option value="5000">5 s</option>
+                <option value="10000">10 s</option>
+              </select>
+            </label>
+          </div>
+          <details class="dish-details">
+            <summary>Playback and run files</summary>
+            <div class="sub-controls">
+              <label for="pause-at">Pause at tick<input id="pause-at" type="number" min="0" max="9007199254740991" step="1" value="0" title="0 = run continuously"></label>
+              <button type="button" id="save-run" disabled>Save run</button>
+              <button type="button" id="load-run" disabled>Load run</button>
+              <input id="run-file" type="file" accept=".json,application/json" hidden>
+              <p id="file-status" class="form-note" role="status"></p>
+            </div>
+          </details>
+          <details class="dish-details" id="inspector">
+            <summary>Hex inspector <span id="hex-address" class="version"></span></summary>
+            <div class="inspection">
+              <p id="hex-reading">Select a hex in the dish.</p>
+              <label for="entity-select">Entity
+                <select id="entity-select" disabled></select>
+              </label>
+              <dl class="observations" id="entity-reading"></dl>
+            </div>
+          </details>
+        </section>
+        <section class="panel history" aria-labelledby="history-heading">
+          <header class="panel-heading">
+            <h2 id="history-heading">Run history</h2>
+            <select id="metric" aria-label="History metric">
+              <option value="population">Population</option>
+              <option value="biomass">Biomass</option>
+              <option value="foodStock">Food stock</option>
+              <option value="meanMass">Mean body mass</option>
+              <option value="meanEnergy">Mean stored energy</option>
+              <option value="efficiency">Success rate (last 100 ticks)</option>
+              <option value="meanBias">Mean reproduction bias</option>
+              <option value="meanEnergyWeight">Mean energy weight</option>
+              <option value="sigmoid">Reproduction sigmoid</option>
+              <option value="meanMutationHeight">Mean error chance</option>
+              <option value="meanMutationWidth">Mean step width</option>
             </select>
-          </label>
-        </div>
-      </section>
+          </header>
+          <canvas id="history" role="img" aria-label="Selected simulation chart"></canvas>
+          <p id="sigmoid-note" class="form-note chart-note" hidden>Curve using mean bias and mean energy weight.</p>
+        </section>
+      </div>
       <aside class="sidebar" aria-label="Run controls and summary">
         <section class="panel" aria-labelledby="summary-heading">
           <header class="panel-heading"><h2 id="summary-heading">Run summary</h2><span class="version" id="version"></span></header>
@@ -56,40 +116,53 @@
             <div><dt>Mean error chance</dt><dd id="height">—</dd></div>
             <div><dt>Mean step width</dt><dd id="width">—</dd></div>
           </dl>
+          <details class="dish-details">
+            <summary>Population, activities and resources</summary>
+            <dl class="observations inset" id="run-readings"></dl>
+          </details>
         </section>
         <section class="panel" aria-labelledby="setup-heading">
-          <header class="panel-heading"><h2 id="setup-heading">Run setup</h2></header>
+          <header class="panel-heading"><h2 id="setup-heading">Model parameters</h2></header>
           <form id="setup">
-            <label for="seed">Seed</label>
-            <input id="seed" name="seed" value="evo-dish-01" required maxlength="200" spellcheck="false">
-            <label for="tightening">Tighten after success</label>
-            <select id="tightening" name="tightening">
-              <option value="daughter-only">Daughter only</option>
-              <option value="shared">Parent and daughter</option>
+            <label for="preset">Preset</label>
+            <select id="preset">
+              <option value="">Custom</option>
+              <option value="default" selected>Default</option>
+              <option value="scarce">Scarce food, high deviation</option>
             </select>
-            <label for="stirring">Stirring probability per tick</label>
-            <input type="number" id="stirring" name="stirring" min="0" max="1" step="any" value="0.1" required>
+            <label for="seed">Seed</label>
+            <input id="seed" name="seed" value="evo-dish-01" required spellcheck="false">
+            <div id="parameter-groups"></div>
             <div class="form-actions">
+              <button type="button" id="apply" disabled>Apply live parameters</button>
               <button type="submit" id="start" disabled>Start new run</button>
-              <button type="button" id="download" disabled>Download settings</button>
             </div>
+            <div class="form-actions file-actions">
+              <button type="button" id="import-settings">Load settings</button>
+              <button type="button" id="download" disabled>Download settings</button>
+              <button type="button" id="save-preset">Save preset</button>
+              <button type="button" id="remove-preset" hidden>Delete preset</button>
+              <input type="file" id="settings-file" accept=".json,.evoset,application/json" hidden>
+            </div>
+            <p class="form-note">Apply live to environment, metabolism, growth and reproduction. Start a new run for founder or inheritance changes.</p>
+            <p class="form-note" id="settings-note" role="status"></p>
             <p class="active-run" id="active-run"></p>
           </form>
         </section>
       </aside>
-      <section class="panel history" aria-labelledby="history-heading">
-        <header class="panel-heading">
-          <h2 id="history-heading">Run history</h2>
-          <select id="metric" aria-label="History metric">
-            <option value="population">Population</option>
-            <option value="efficiency">Success rate (last 100 ticks)</option>
-            <option value="meanMutationHeight">Mean error chance</option>
-            <option value="meanMutationWidth">Mean step width</option>
-          </select>
-        </header>
-        <canvas id="history" aria-label="History of the selected simulation metric"></canvas>
-      </section>
     </div>
+    <dialog id="preset-dialog" class="panel">
+      <form method="dialog" id="preset-form">
+        <h2>Save preset</h2>
+        <label for="preset-name">Name</label>
+        <input id="preset-name" required maxlength="80" autofocus>
+        <p id="preset-error" class="form-note" role="status"></p>
+        <div class="form-actions">
+          <button type="submit" class="primary">Save</button>
+          <button type="button" id="cancel-preset">Cancel</button>
+        </div>
+      </form>
+    </dialog>
     <noscript><p>Enable JavaScript to run the simulation.</p></noscript>
   </main>
 </body>
