@@ -486,7 +486,7 @@ function drawSigmoid() {
   chart.setAttribute("aria-label", description + ", stored energy from 0 to " + axisMax +
     ", reproduction fee " + display(fee, compact));
   const sampleNote = sampled === entities.length ? "" : " · " + whole.format(sampled) + " sampled";
-  note.textContent = description + " · Dashed line marks the reproduction fee" + sampleNote;
+  note.textContent = "Mean attempt probability · Middle 80% shaded · Dashed line marks the fee" + sampleNote;
   note.hidden = false;
 
   ctx.textAlign = "right";

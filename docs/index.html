@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111916">
   <title>Evo Dish</title>
-  <link rel="stylesheet" href="./dish.css?v=2">
-  <script type="module" src="./dish.mjs?v=3"></script>
+  <link rel="stylesheet" href="./dish.css?v=3">
+  <script type="module" src="./dish.mjs?v=4"></script>
 </head>
 <body>
   <header class="site-header">
@@ -18,10 +18,7 @@
   </header>
   <main>
     <div class="page-title">
-      <div>
-        <h1>Adaptive mutation</h1>
-        <p>Watch copying errors change as entities succeed or fail to divide.</p>
-      </div>
+      <h1>Adaptive mutation</h1>
       <div class="run-status">
         <p class="status" id="status" role="status">Loading</p>
         <output id="tps" title="Completed simulation ticks per second">Actual TPS <strong>—</strong></output>
@@ -36,53 +33,37 @@
           </header>
           <canvas id="dish" tabindex="0" aria-label="Hex dish. Click a hex or use the arrow keys to inspect it."></canvas>
           <div class="transport">
-            <button type="button" class="primary" id="play" disabled>Run</button>
-            <button type="button" id="step" disabled>Step</button>
-            <button type="button" id="reset" disabled>Reset run</button>
-            <label class="speed" for="speed">Target speed
-              <select id="speed">
-                <option value="1">1 tick/s</option>
-                <option value="5">5 ticks/s</option>
-                <option value="10">10 ticks/s</option>
-                <option value="25">25 ticks/s</option>
-                <option value="60">60 ticks/s</option>
-                <option value="240">240 ticks/s</option>
-                <option value="960">960 ticks/s</option>
-                <option value="0" selected>Max</option>
-              </select>
-            </label>
-            <label class="speed" for="refresh">Display refresh
-              <select id="refresh">
-                <option value="0">Every tick</option>
-                <option value="100">0.1 s</option>
-                <option value="500" selected>0.5 s</option>
-                <option value="1000">1 s</option>
-                <option value="2000">2 s</option>
-                <option value="5000">5 s</option>
-                <option value="10000">10 s</option>
-              </select>
-            </label>
-          </div>
-          <details class="dish-details">
-            <summary>Playback and run files</summary>
-            <div class="sub-controls">
-              <label for="pause-at">Pause at tick<input id="pause-at" type="number" min="0" max="9007199254740991" step="1" value="0" title="0 = run continuously"></label>
-              <button type="button" id="save-run" disabled>Save run</button>
-              <button type="button" id="load-run" disabled>Load run</button>
-              <input id="run-file" type="file" accept=".json,application/json" hidden>
-              <p id="file-status" class="form-note" role="status"></p>
+            <div class="transport-actions">
+              <button type="button" class="primary" id="play" disabled>Run</button>
+              <button type="button" id="step" disabled>Step</button>
+              <button type="button" id="reset" disabled>Reset run</button>
             </div>
-          </details>
-          <details class="dish-details" id="inspector">
-            <summary>Hex inspector <span id="hex-address" class="version"></span></summary>
-            <div class="inspection">
-              <p id="hex-reading">Select a hex in the dish.</p>
-              <label for="entity-select">Entity
-                <select id="entity-select" disabled></select>
+            <div class="transport-timing">
+              <label class="speed" for="speed">Target speed
+                <select id="speed">
+                  <option value="1">1 tick/s</option>
+                  <option value="5">5 ticks/s</option>
+                  <option value="10">10 ticks/s</option>
+                  <option value="25">25 ticks/s</option>
+                  <option value="60">60 ticks/s</option>
+                  <option value="240">240 ticks/s</option>
+                  <option value="960">960 ticks/s</option>
+                  <option value="0" selected>Max</option>
+                </select>
               </label>
-              <dl class="observations" id="entity-reading"></dl>
+              <label class="speed" for="refresh">Display refresh
+                <select id="refresh">
+                  <option value="0">Every tick</option>
+                  <option value="100">0.1 s</option>
+                  <option value="500" selected>0.5 s</option>
+                  <option value="1000">1 s</option>
+                  <option value="2000">2 s</option>
+                  <option value="5000">5 s</option>
+                  <option value="10000">10 s</option>
+                </select>
+              </label>
             </div>
-          </details>
+          </div>
         </section>
         <section class="panel history" aria-labelledby="history-heading">
           <header class="panel-heading">
@@ -119,6 +100,26 @@
           <details class="dish-details">
             <summary>Population, activities and resources</summary>
             <dl class="observations inset" id="run-readings"></dl>
+          </details>
+          <details class="dish-details">
+            <summary>Playback and run files</summary>
+            <div class="sub-controls">
+              <label for="pause-at">Pause at tick<input id="pause-at" type="number" min="0" max="9007199254740991" step="1" value="0" title="0 = run continuously"></label>
+              <button type="button" id="save-run" disabled>Save run</button>
+              <button type="button" id="load-run" disabled>Load run</button>
+              <input id="run-file" type="file" accept=".json,application/json" hidden>
+              <p id="file-status" class="form-note" role="status"></p>
+            </div>
+          </details>
+          <details class="dish-details" id="inspector">
+            <summary>Hex inspector <span id="hex-address" class="version"></span></summary>
+            <div class="inspection">
+              <p id="hex-reading">Select a hex in the dish.</p>
+              <label for="entity-select">Entity
+                <select id="entity-select" disabled></select>
+              </label>
+              <dl class="observations" id="entity-reading"></dl>
+            </div>
           </details>
         </section>
         <section class="panel" aria-labelledby="setup-heading">
