@@ -5,26 +5,58 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111916">
   <title>Evo Dish</title>
-  <link rel="stylesheet" href="./dish.css?v=3">
+  <link rel="stylesheet" href="./dish.css?v=4">
   <script type="module" src="./dish.mjs?v=6"></script>
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="./">Evo Dish</a>
+    <h1 class="page-identity">
+      <a class="brand" href="./">Evo Dish</a>
+      <span class="mode-title">Adaptive mutation</span>
+    </h1>
     <nav aria-label="Project">
       <a href="https://github.com/RusticCampfire/petri-dish/blob/main/SPECIFICATION.md">Model</a>
       <a href="https://github.com/RusticCampfire/petri-dish">Source ↗</a>
     </nav>
   </header>
   <main>
-    <div class="page-title">
-      <h1>Adaptive mutation</h1>
-      <div class="run-status">
-        <p class="status" id="status" role="status">Loading</p>
-        <output id="tps" title="Completed simulation ticks per second">Actual TPS <strong>—</strong></output>
-      </div>
-    </div>
     <div class="workspace">
+      <section class="panel transport" aria-label="Playback controls">
+        <div class="transport-actions">
+          <button type="button" class="primary" id="play" disabled>Run</button>
+          <button type="button" id="step" disabled>Step</button>
+          <button type="button" id="reset" disabled>Reset run</button>
+        </div>
+        <div class="run-status">
+          <p class="status" id="status" role="status">Loading</p>
+          <output id="tps" title="Completed simulation ticks per second">Actual TPS <strong>—</strong></output>
+        </div>
+        <div class="transport-timing">
+          <label class="speed" for="speed">Target speed
+            <select id="speed">
+              <option value="1">1 tick/s</option>
+              <option value="5">5 ticks/s</option>
+              <option value="10">10 ticks/s</option>
+              <option value="25">25 ticks/s</option>
+              <option value="60">60 ticks/s</option>
+              <option value="240">240 ticks/s</option>
+              <option value="960">960 ticks/s</option>
+              <option value="0" selected>Max</option>
+            </select>
+          </label>
+          <label class="speed" for="refresh">Display refresh
+            <select id="refresh">
+              <option value="0">Every tick</option>
+              <option value="100">0.1 s</option>
+              <option value="500" selected>0.5 s</option>
+              <option value="1000">1 s</option>
+              <option value="2000">2 s</option>
+              <option value="5000">5 s</option>
+              <option value="10000">10 s</option>
+            </select>
+          </label>
+        </div>
+      </section>
       <div class="lab-column">
         <section class="panel dish" aria-labelledby="dish-heading">
           <header class="panel-heading">
@@ -32,38 +64,6 @@
             <div class="legend"><span>Food stock</span><span>Entities</span></div>
           </header>
           <canvas id="dish" tabindex="0" aria-label="Hex dish. Click a hex or use the arrow keys to inspect it."></canvas>
-          <div class="transport">
-            <div class="transport-actions">
-              <button type="button" class="primary" id="play" disabled>Run</button>
-              <button type="button" id="step" disabled>Step</button>
-              <button type="button" id="reset" disabled>Reset run</button>
-            </div>
-            <div class="transport-timing">
-              <label class="speed" for="speed">Target speed
-                <select id="speed">
-                  <option value="1">1 tick/s</option>
-                  <option value="5">5 ticks/s</option>
-                  <option value="10">10 ticks/s</option>
-                  <option value="25">25 ticks/s</option>
-                  <option value="60">60 ticks/s</option>
-                  <option value="240">240 ticks/s</option>
-                  <option value="960">960 ticks/s</option>
-                  <option value="0" selected>Max</option>
-                </select>
-              </label>
-              <label class="speed" for="refresh">Display refresh
-                <select id="refresh">
-                  <option value="0">Every tick</option>
-                  <option value="100">0.1 s</option>
-                  <option value="500" selected>0.5 s</option>
-                  <option value="1000">1 s</option>
-                  <option value="2000">2 s</option>
-                  <option value="5000">5 s</option>
-                  <option value="10000">10 s</option>
-                </select>
-              </label>
-            </div>
-          </div>
         </section>
         <section class="panel history" aria-labelledby="history-heading">
           <header class="panel-heading">
@@ -86,7 +86,7 @@
           <p id="sigmoid-note" class="form-note chart-note" hidden></p>
         </section>
       </div>
-      <aside class="sidebar" aria-label="Run controls and summary">
+      <aside class="run-rail" aria-label="Run summary and tools">
         <section class="panel" aria-labelledby="summary-heading">
           <header class="panel-heading"><h2 id="summary-heading">Run summary</h2><span class="version" id="version"></span></header>
           <dl class="stats">
@@ -122,6 +122,8 @@
             </div>
           </details>
         </section>
+      </aside>
+      <aside class="sidebar" aria-label="Model settings">
         <section class="panel" aria-labelledby="setup-heading">
           <header class="panel-heading"><h2 id="setup-heading">Model parameters</h2></header>
           <form id="setup">
