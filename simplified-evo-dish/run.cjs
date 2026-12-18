@@ -8,12 +8,12 @@ const {settingsFor, settingsFromFile} = require("./settings.cjs");
 
 const WINDOW = 500;
 const usage = [
-  "node run.cjs --ticks N [--config FILE] [--growth P] [--mixing P] [--seed TEXT] [--out FILE]",
+  "node run.cjs --ticks N [--config FILE] [--growth P] [--stirring P] [--seed TEXT] [--out FILE]",
   "",
   "  --ticks    Whole number of ticks to advance, including zero.",
-  "  --config   Simplified Evo Dish schemaVersion 3 JSON or Evoset v3.",
+  "  --config   Simplified Evo Dish schemaVersion 4 JSON or Evoset v4.",
   "  --growth   Probability of growth for an eligible adult, between 0 and 1.",
-  "  --mixing   Probability of moving one hex before feeding, between 0 and 1.",
+  "  --stirring   Probability of stirring into a neighboring hex before feeding, between 0 and 1.",
   "  --seed     Text seed for replay. A fresh seed is generated when omitted.",
   "  --out      Write the JSON report to this file. By default JSON goes to stdout.",
 ].join("\n");
@@ -65,13 +65,13 @@ async function writeReport(path, text) {
 async function main() {
   const {values} = parseArgs({options: {
     ticks: {type: "string"}, config: {type: "string"}, seed: {type: "string"},
-    growth: {type: "string"}, mixing: {type: "string"}, out: {type: "string"},
+    growth: {type: "string"}, stirring: {type: "string"}, out: {type: "string"},
     help: {type: "boolean", short: "h"},
   }});
   if (values.help) return console.log(usage);
   if (!/^\d+$/.test(values.ticks ?? "")) throw new Error("Supply --ticks N. See --help for usage.");
   const settings = values.config ? settingsFromFile(JSON.parse(await readFile(values.config, "utf8"))) : settingsFor();
-  for (const key of ["growth", "mixing"]) {
+  for (const key of ["growth", "stirring"]) {
     if (values[key] === undefined) continue;
     if (!values[key].trim()) throw new Error("--" + key + " needs a probability.");
     settings.params[key + "Probability"] = Number(values[key]);

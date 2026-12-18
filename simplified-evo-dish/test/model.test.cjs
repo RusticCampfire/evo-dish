@@ -3,18 +3,18 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {Simulation} = require("../model.cjs");
-const {circumference, chooseActivity} = require("../numerics.cjs");
+const {circumference, chooseActivity} = require("../../docs/simulation/numerics.mjs");
 const {settingsFor} = require("../settings.cjs");
 const {runReport} = require("../run.cjs");
 
 function fixture(params = {}, setup = {}, seed = "fixture") {
-  const {mutationRate = 0, ...physical} = params;
+  const {tightening = "daughter-only", ...physical} = params;
   return new Simulation({seed, settings: {
     setup: {radius: 1, founders: 1, initialMass: 10, initialEnergy: 0,
       biasLow: -1000, biasHigh: -1000, weightRange: 0, ...setup},
     params: {foodMean: 0, foodSD: 0, suddenDeath: 0, persistence: 0, connectionCost: 0,
-      growthProbability: 0, mixingProbability: 0, ...physical},
-    mutation: {explorationProbability: 0, normalHeight: mutationRate, normalWidth: 0.2},
+      growthProbability: 0, stirringProbability: 0, ...physical},
+    mutation: {height: 0.55, width: 2, tightening},
   }});
 }
 
@@ -22,10 +22,10 @@ function close(actual, expected) {
   assert.ok(Math.abs(actual - expected) < 1e-10 * Math.max(1, Math.abs(expected)), actual + " vs " + expected);
 }
 
-test("default growth and mixing probabilities match the productivity baseline", () => {
+test("default growth and stirring probabilities match the productivity baseline", () => {
   const {params} = settingsFor();
   assert.equal(params.growthProbability, 0.15);
-  assert.equal(params.mixingProbability, 0.10);
+  assert.equal(params.stirringProbability, 0.10);
 });
 
 test("founders occupy distinct hexes and carry exactly the two numeric genes", () => {
@@ -36,22 +36,22 @@ test("founders occupy distinct hexes and carry exactly the two numeric genes", (
     assert.deepEqual(entity.genes, {b: -1000, wE: 0});
     assert.equal(entity.energy, 10);
     assert.equal(dish.minMass, 0.1);
-    assert.ok(!("waste" in entity));
+    assert.deepEqual(entity.mutation, {height: 0.55, width: 2});
   }
 });
 
-test("mixing moves one valid hex for free and feeds at the destination", () => {
-  const dish = fixture({mixingProbability: 1, intake: 10});
+test("stirring stirs one valid hex for free and feeds at the destination", () => {
+  const dish = fixture({stirringProbability: 1, intake: 10});
   const adult = dish.entities[0];
   const origin = adult.cell;
   for (const index of dish.cells[origin].neighbors) dish.cells[index].food = 2;
   const result = dish.step();
   assert.ok(dish.cells[origin].neighbors.includes(adult.cell));
-  assert.equal(result.moves, 1);
+  assert.equal(result.stirs, 1);
   close(adult.energy, 2);
   close(result.foodConsumed, 2);
-  const singleHex = fixture({mixingProbability: 1}, {radius: 0});
-  assert.equal(singleHex.step().moves, 0);
+  const singleHex = fixture({stirringProbability: 1}, {radius: 0});
+  assert.equal(singleHex.step().stirs, 0);
 });
 
 test("simultaneous feeding shares by surface and reallocates food at a storage limit", () => {
@@ -127,11 +127,11 @@ test("water-filling redistributes through successive storage saturations", () =>
   }
 });
 
-test("sudden death precedes mixing and the environment continues after extinction", () => {
-  const dish = fixture({suddenDeath: 1, mixingProbability: 1, foodMean: 3, foodPerMass: 2}, {radius: 0});
+test("sudden death precedes stirring and the environment continues after extinction", () => {
+  const dish = fixture({suddenDeath: 1, stirringProbability: 1, foodMean: 3, foodPerMass: 2}, {radius: 0});
   const first = dish.step();
   assert.equal(first.suddenDeaths, 1);
-  assert.equal(first.moves, 0);
+  assert.equal(first.stirs, 0);
   assert.equal(first.foodConsumed, 0);
   assert.equal(first.reproductionAttempts, 0);
   assert.equal(first.foodRecycled, 20);
@@ -181,6 +181,7 @@ test("the reproduction sigmoid reads raw energy after persistence", () => {
 
 test("successful division splits the post-fee stores and excludes both products from growth", () => {
   const dish = fixture({growthProbability: 1, offspringShare: 0.25}, {initialEnergy: 10, biasLow: 1000, biasHigh: 1000});
+  dish.entities[0].mutation.width = 0.2;
   const first = dish.step();
   assert.equal(first.reproductionAttempts, 1);
   assert.equal(first.births, 1);
@@ -235,21 +236,48 @@ test("a failed growth pays its own reference fee and a capacity-blocked division
   close(division.entities[0].energy, 80 - 0.02);
 });
 
-test("offspring and optional parent mutations use independent copies of the original two genes", () => {
-  function divide(mutateParent, weight = 0.1) {
-    const dish = fixture({mutationRate: 1, mutateParent}, {initialEnergy: 10});
-    dish.entities[0].genes = {b: 1000, wE: weight};
-    return {row: dish.step(), genes: dish.entities.map(e => e.genes)};
+test("skips leave the rectangle alone and failed divisions widen one axis", () => {
+  const skipped = fixture();
+  const skip = skipped.step();
+  assert.equal(skip.reproductionAttempts, 0);
+  assert.deepEqual(skipped.entities[0].mutation, {height: 0.55, width: 2});
+
+  const failed = fixture({}, {biasLow: 1000, biasHigh: 1000});
+  const parent = failed.entities[0];
+  const row = failed.step();
+  assert.equal(row.reproductionAttempts, 1);
+  assert.equal(row.births, 0);
+  assert.equal(row.coefficientCopies, 0);
+  if (row.heightWidenings) {
+    close(parent.mutation.height, 0.605);
+    assert.equal(parent.mutation.width, 2);
+  } else {
+    assert.equal(row.widthWidenings, 1);
+    assert.equal(parent.mutation.height, 0.55);
+    close(parent.mutation.width, 2.2);
   }
-  const childOnly = divide(false);
-  const both = divide(true);
-  assert.deepEqual(childOnly.genes[0], {b: 1000, wE: 0.1});
-  assert.deepEqual(childOnly.genes[1], both.genes[1]);
-  assert.notDeepEqual(both.genes[0], both.genes[1]);
-  assert.notDeepEqual(both.genes[0], childOnly.genes[0]);
-  assert.equal(childOnly.row.mutations, 2);
-  assert.equal(both.row.mutations, 4);
-  assert.equal(divide(true, 0).genes[1].wE, 0);
+  assert.deepEqual(parent.genes, {b: 1000, wE: 0});
+});
+
+test("observers receive detached attempt records and leave seeded trajectories intact", () => {
+  const seed = "observer";
+  const observed = [];
+  const sim = new Simulation({seed, onAttempt: event => {
+    observed.push(event);
+    event.after.height = -1;
+    if (event.child) event.child.mutation.width = -1;
+  }});
+  const control = new Simulation({seed});
+  let attempts = 0;
+  for (let tick = 0; tick < 30; tick++) {
+    const row = sim.step();
+    attempts += row.reproductionAttempts;
+    assert.deepEqual(row, control.step());
+  }
+  assert.equal(observed.length, attempts);
+  assert.ok(observed.some(event => event.child?.id));
+  assert.ok(observed.some(event => !event.success && event.child === null));
+  assert.deepEqual(sim.entities, control.entities);
 });
 
 test("replaying a seed reproduces the complete report; generation without a seed records a replayable seed", () => {
@@ -279,8 +307,8 @@ test("efficiency uses pooled counts; zero attempts and zero successes stay disti
 });
 
 test("settings reject mistyped fields, impossible founding populations and invalid probabilities", () => {
-  assert.throws(() => settingsFor({params: {mixingProbabilty: 1}}), /Unknown/);
-  assert.throws(() => settingsFor({params: {mixingProbability: 1.001}}), /mixingProbability/);
+  assert.throws(() => settingsFor({params: {stirringProbabilty: 1}}), /Unknown/);
+  assert.throws(() => settingsFor({params: {stirringProbability: 1.001}}), /stirringProbability/);
   assert.throws(() => settingsFor({setup: {radius: 0, founders: 2}}), /founder/);
   assert.throws(() => settingsFor({scCycle: {}}), /Unknown/);
   assert.throws(() => settingsFor({params: {mutationRate: 1}}), /Unknown/);

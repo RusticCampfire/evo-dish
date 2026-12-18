@@ -1,5 +1,3 @@
-"use strict";
-
 // Numerical kernels and hex geometry from RusticCampfire/petri-dish v0.5 (a9b648b).
 const DIRECTIONS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 const UINT32 = 4294967296;
@@ -108,4 +106,4 @@ function makeGrid(radius, food) {
   return cells;
 }
 
-module.exports = {Random, foodIncome, chooseActivity, circumference, fits, makeGrid};
+export {Random, foodIncome, chooseActivity, circumference, fits, makeGrid};

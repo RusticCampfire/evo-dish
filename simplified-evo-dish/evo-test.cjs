@@ -34,13 +34,13 @@ function recordLifespans(previous, current, births, tick, bornAt, deaths) {
   for (let i = survivingAdults; i < current.length; i++) bornAt.set(current[i], tick);
 }
 
-function runEvolution({ settings, id, ticks = 50_000, seed = `two-regime-${String(id).padStart(2, "0")}`, onHatch, afterHatch = null }) {
+function runEvolution({ settings, id, ticks = 50_000, seed = `adaptive-hex-${String(id).padStart(2, "0")}`, onHatch, onAttempt, afterHatch = null }) {
   if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(ticks) || ticks < 1) {
     throw new RangeError("ID and ticks must be positive whole numbers.");
   }
   if (afterHatch !== null && (!Number.isSafeInteger(afterHatch) || afterHatch < 0))
     throw new RangeError("Ticks after hatch must be a nonnegative whole number.");
-  const sim = new Simulation({ settings, seed });
+  const sim = new Simulation({ settings, seed, onAttempt });
   const bornAt = new WeakMap(sim.entities.map(entity => [entity, 0]));
   const deaths = [];
   const trace = [];
@@ -63,7 +63,7 @@ function runEvolution({ settings, id, ticks = 50_000, seed = `two-regime-${Strin
     }
     if (t % 500 === 0 || t === endTick || !row.population) {
       const efficiency = window.reproductionAttempts ? window.births / window.reproductionAttempts : 0;
-      windows.push({ tick: t, windowTicks: ((t - 1) % 500) + 1, efficiency, population: row.population, ...window });
+      windows.push({ tick: t, windowTicks: ((t - 1) % 500) + 1, efficiency, ...sim.populationSummary(), ...window });
       if (t % 500 === 0) {
         consecutive = t >= 5000 && efficiency >= 0.7 ? consecutive + 1 : 0;
         if (consecutive >= 2 && hatchTick === null) {
@@ -91,7 +91,7 @@ function runEvolution({ settings, id, ticks = 50_000, seed = `two-regime-${Strin
   const efficiency = population && attempts ? births / attempts : 0;
   return {
     model: "Simplified Evo Dish", version: VERSION,
-    protocol: "two-regime-v1", id, seed: sim.seed, afterHatch,
+    protocol: "adaptive-hex-v1", id, seed: sim.seed, afterHatch,
     settings: sim.settings, tickLimit: ticks, ticks: sim.tick, extinct: !population, finalPopulation: population,
     meanLifespan, measurementWindow, births, attempts, efficiency, hatch: hatchTick !== null, hatchTick,
     finalHatch: efficiency >= 0.7, totals, windows, trace,

@@ -1,4 +1,96 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Evo Dish</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8fafc;color:#17212b;font:16px/1.6 system-ui,sans-serif}main{max-width:38rem;padding:3rem 1.5rem}h1{font-size:2.4rem;line-height:1.1;margin:0 0 1rem}a{color:#185b83}</style></head>
-<body><main><h1>Evo Dish</h1><p>A minimal evolutionary research model.</p><p>The browser interface is not currently available. The project is running headless experiments using the two-regime inheritance engine.</p><p><a href="https://github.com/RusticCampfire/petri-dish">Source code and documentation</a></p></main></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111916">
+  <title>Evo Dish</title>
+  <link rel="stylesheet" href="./dish.css">
+  <script type="module" src="./dish.mjs"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./">Evo Dish</a>
+    <nav aria-label="Project">
+      <a href="https://github.com/RusticCampfire/petri-dish/blob/main/SPECIFICATION.md">Model</a>
+      <a href="https://github.com/RusticCampfire/petri-dish">Source ↗</a>
+    </nav>
+  </header>
+  <main>
+    <div class="page-title">
+      <div>
+        <h1>Adaptive mutation</h1>
+        <p>Watch copying errors change as entities succeed or fail to divide.</p>
+      </div>
+      <p class="status" id="status" role="status">Loading</p>
+    </div>
+    <div class="workspace">
+      <section class="panel dish" aria-labelledby="dish-heading">
+        <header class="panel-heading">
+          <h2 id="dish-heading">Hex dish</h2>
+          <div class="legend"><span>Food stock</span><span>Entities</span></div>
+        </header>
+        <canvas id="dish" aria-label="Hex dish with food stocks and living entities"></canvas>
+        <div class="transport">
+          <button type="button" class="primary" id="play" disabled>Run</button>
+          <button type="button" id="step" disabled>Step</button>
+          <button type="button" id="reset" disabled>Reset run</button>
+          <label class="speed" for="speed">Speed
+            <select id="speed">
+              <option value="10">10 ticks/s</option>
+              <option value="60" selected>60 ticks/s</option>
+              <option value="240">240 ticks/s</option>
+              <option value="960">960 ticks/s</option>
+            </select>
+          </label>
+        </div>
+      </section>
+      <aside class="sidebar" aria-label="Run controls and summary">
+        <section class="panel" aria-labelledby="summary-heading">
+          <header class="panel-heading"><h2 id="summary-heading">Run summary</h2><span class="version" id="version"></span></header>
+          <dl class="stats">
+            <div><dt>Tick</dt><dd id="tick">—</dd></div>
+            <div><dt>Population</dt><dd id="population">—</dd></div>
+            <div><dt>Births / attempts</dt><dd id="reproduction">—</dd></div>
+            <div><dt>Success rate</dt><dd id="efficiency">—</dd></div>
+            <div><dt>Mean error chance</dt><dd id="height">—</dd></div>
+            <div><dt>Mean step width</dt><dd id="width">—</dd></div>
+          </dl>
+        </section>
+        <section class="panel" aria-labelledby="setup-heading">
+          <header class="panel-heading"><h2 id="setup-heading">Run setup</h2></header>
+          <form id="setup">
+            <label for="seed">Seed</label>
+            <input id="seed" name="seed" value="evo-dish-01" required maxlength="200" spellcheck="false">
+            <label for="tightening">Tighten after success</label>
+            <select id="tightening" name="tightening">
+              <option value="daughter-only">Daughter only</option>
+              <option value="shared">Parent and daughter</option>
+            </select>
+            <label for="stirring">Stirring probability per tick</label>
+            <input type="number" id="stirring" name="stirring" min="0" max="1" step="any" value="0.1" required>
+            <div class="form-actions">
+              <button type="submit" id="start" disabled>Start new run</button>
+              <button type="button" id="download" disabled>Download settings</button>
+            </div>
+            <p class="active-run" id="active-run"></p>
+          </form>
+        </section>
+      </aside>
+      <section class="panel history" aria-labelledby="history-heading">
+        <header class="panel-heading">
+          <h2 id="history-heading">Run history</h2>
+          <select id="metric" aria-label="History metric">
+            <option value="population">Population</option>
+            <option value="efficiency">Success rate (last 100 ticks)</option>
+            <option value="meanMutationHeight">Mean error chance</option>
+            <option value="meanMutationWidth">Mean step width</option>
+          </select>
+        </header>
+        <canvas id="history" aria-label="History of the selected simulation metric"></canvas>
+      </section>
+    </div>
+    <noscript><p>Enable JavaScript to run the simulation.</p></noscript>
+  </main>
+</body>
+</html>

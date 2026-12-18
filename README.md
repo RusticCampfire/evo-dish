@@ -1,21 +1,16 @@
 # Evo Dish
 
-A minimal evolutionary research model. Entities share a hexagonal environment, acquire food, maintain themselves, grow and reproduce. The current model studies the evolution of reproduction under two stochastic copying regimes.
+Evo Dish simulates entities feeding, growing and reproducing in a stirred hex dish. Each entity adapts its own copying-error probability and mutation step width as it attempts division.
 
-**Current engine: v0.4.0 (headless, Node.js 22+).**
+**[Run the interactive simulator](https://rusticcampfire.github.io/petri-dish/)**
 
-- [Engine and usage](simplified-evo-dish/README.md)
-- [Model specification](SPECIFICATION.md)
-- [Reference S06 Evoset](simplified-evo-dish/examples/s06.evoset)
-- [GitHub Pages](https://rusticcampfire.github.io/petri-dish/) — placeholder only; the browser interface is not currently maintained.
+- [Executable model specification](SPECIFICATION.md)
+- [Command-line engine and replay instructions](simplified-evo-dish/README.md)
+- [Archived December hex control](https://github.com/RusticCampfire/petri-dish/tree/37ab63c32ea35de3fc48615f3578640a631f590c)
 
-Run locally:
+The browser and headless simulation share the v0.5.0 engine. From the repository root, with Node.js 22.12 or newer:
 
 ```sh
-cd simplified-evo-dish
-node --test test/*.test.cjs
-node run.cjs --config examples/s06.evoset --ticks 2000 --seed first-population
-node evo-test.cjs --config examples/s06.evoset --id 1 --ticks 50000 --seed first-population --out run-01.json
+node --test simplified-evo-dish/test/*.test.cjs
+node simplified-evo-dish/run.cjs --ticks 2000 --seed evo-dish-01
 ```
-
-The repository contains source code, specifications, presets and tests, not experimental result datasets. Previous engine and browser versions remain in Git history.

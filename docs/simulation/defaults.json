@@ -1,7 +1,7 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "setup": {
-    "radius": 5,
+    "radius": 4,
     "founders": 30,
     "initialMass": 10,
     "initialEnergy": 40,
@@ -21,20 +21,18 @@
     "connectionCost": 0.01,
     "failedAttemptFraction": 0.01,
     "growthProbability": 0.15,
-    "mixingProbability": 0.1,
+    "stirringProbability": 0.1,
     "growthFraction": 0.1,
     "growthSpread": 0.2,
     "reproductionCost": 2,
     "divisionLoss": 0.1,
     "offspringShare": 0.5,
-    "suddenDeath": 0.008,
-    "mutateParent": false
+    "suddenDeath": 0.008
   },
   "mutation": {
-    "explorationProbability": 0.01026989335395222,
-    "normalHeight": 0.008502018903828769,
-    "normalWidth": 0.029028831535346543,
-    "explorationHeight": 0.5,
-    "explorationWidth": 563.0900468386938
+    "height": 0.55,
+    "width": 2,
+    "factor": 1.1,
+    "tightening": "daughter-only"
   }
 }

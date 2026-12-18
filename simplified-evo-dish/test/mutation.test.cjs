@@ -1,92 +1,83 @@
 "use strict";
 
-const assert = require("node:assert/strict");
 const test = require("node:test");
-const {replicate} = require("../mutation.cjs");
-const {Simulation, counters} = require("../model.cjs");
-const {Random} = require("../numerics.cjs");
-const {settingsFor} = require("../settings.cjs");
+const assert = require("node:assert/strict");
+const {counters} = require("../model.cjs");
+const {reproduce} = require("../../docs/simulation/mutation.mjs");
 
-const policy = {
-  explorationProbability:.2, normalHeight:.1, normalWidth:.25,
-  explorationHeight:.4, explorationWidth:2,
-};
+const genes = {b: -2, wE: 3};
+const rectangle = {height: .55, width: 2};
+const options = {factor: 1.1, tightening: "daughter-only"};
 
-function draws(...values) {
-  return {
-    unit() {
-      assert.ok(values.length,"Unexpected extra random draw");
-      return values.shift();
-    },
-    done() { assert.equal(values.length,0); },
-  };
+function attempt({success, draws, starting = rectangle, settings = options, genome = genes}) {
+  const stats = counters();
+  const values = draws[Symbol.iterator]();
+  const random = {unit() {
+    const next = values.next();
+    assert.equal(next.done, false, "unexpected random draw");
+    return next.value;
+  }};
+  const result = reproduce(genome, starting, settings, success, random, stats);
+  assert.equal(values.next().done, true, "unused random draw");
+  return {result, stats};
 }
 
-test("one exploration regime permits a mix of unchanged and changed coefficients", () => {
-  const genes = {b:-2,wE:4,zero:0,other:1};
-  const random = draws(.1, .8, .2, .75, .9);
-  const stats = counters();
-  const {child,parent} = replicate(genes,policy,false,random,stats);
-  random.done();
-  assert.deepEqual(child,{b:-2,wE:8,zero:0,other:1});
-  assert.equal(parent,genes);
-  assert.equal(stats.explorationReplications,1);
-  assert.equal(stats.coefficientCopies,4);
-  assert.equal(stats.explorationEligibleCopies,3);
-  assert.equal(stats.explorationDraws,1);
-  assert.equal(stats.multiErrorExplorationReplications,0);
-});
-
-test("the optional parent copy uses the same conditions with independent error draws", () => {
-  const random = draws(.1, .2, .75, .7, .8, .2, .25);
-  const stats = counters();
-  const {child,parent} = replicate({b:-2,wE:4},policy,true,random,stats);
-  random.done();
-  assert.deepEqual(child,{b:-4,wE:4});
-  assert.deepEqual(parent,{b:-2,wE:0});
-  assert.equal(stats.explorationReplications,1);
-  assert.equal(stats.explorationDraws,2);
-  assert.equal(stats.multiErrorExplorationReplications,1);
-});
-
-test("the normal branch uses its own height and range", () => {
-  const random=draws(.5,.05,.75,.3);
-  const stats=counters();
-  const {child}=replicate({b:-2,wE:4},policy,false,random,stats);
-  random.done();
-  assert.deepEqual(child,{b:-2.25,wE:4});
-  assert.equal(stats.normalReplications,1);
-  assert.equal(stats.normalDraws,1);
-  assert.equal(stats.explorationDraws,0);
-});
-
-test("regime, marginal and joint draw frequencies follow the configured probabilities", () => {
-  const random=new Random();
-  random.reseed([19,2,86,845],new Uint32Array(4));
-  const stats=counters(), n=120_000;
-  for(let i=0;i<n;i++) replicate({b:-2,wE:4},policy,false,random,stats);
-  function near(observed,expected,tolerance) {
-    assert.ok(Math.abs(observed-expected)<tolerance,observed+" vs "+expected);
+test("a failed attempt widens exactly the selected axis without copying", () => {
+  for (const [draw, axis] of [[.25, "height"], [.5, "width"]]) {
+    const {result, stats} = attempt({success: false, draws: [draw]});
+    assert.equal(result.axis, axis);
+    assert.deepEqual(result.parentRectangle, {...rectangle, [axis]: rectangle[axis] * options.factor});
+    assert.equal(result.childGenes, undefined);
+    assert.equal(stats.coefficientCopies, 0);
+    assert.equal(stats.heightWidenings + stats.widthWidenings, 1);
   }
-  near(stats.explorationReplications/n,.2,.004);
-  near(stats.explorationDraws/stats.explorationEligibleCopies,.4,.008);
-  near(stats.normalDraws/stats.normalEligibleCopies,.1,.004);
-  near(stats.multiErrorExplorationReplications/n,.2*.4**2,.003);
+  const saturated = attempt({success: false, draws: [0], starting: {height: .99, width: 2}});
+  assert.deepEqual(saturated.result.parentRectangle, {height: 1, width: 2});
+  assert.equal(saturated.stats.heightSaturations, 1);
 });
 
-test("a failed division draws no copying conditions, and validated extremes remain usable", () => {
-  const dish = new Simulation({settings:{mutation:{explorationProbability:1}},seed:"nonviable"});
-  const stats=counters(), entity=dish.entities[0];
-  entity.energy=0;
-  assert.equal(dish.divide(entity,stats),null);
-  assert.equal(stats.normalReplications+stats.explorationReplications,0);
-  assert.deepEqual(replicate({b:2,wE:0},{...policy,explorationProbability:1,explorationHeight:0},
-    false,draws(),counters()).child,{b:2,wE:0});
-  assert.throws(()=>settingsFor({mutation:{explorationProbability:1.1}}),/heights/);
-  assert.throws(()=>settingsFor({mutation:{normalWidth:0}}),/widths/);
-  const random=draws(.75,.75);
-  const {child}=replicate({b:Number.MAX_VALUE}, {...policy,explorationProbability:1,explorationHeight:1,
-    explorationWidth:Number.MAX_VALUE},false,random,counters());
-  random.done();
-  assert.ok(Number.isFinite(child.b));
+test("successful copying uses the old rectangle before either recipient rule tightens", () => {
+  for (const tightening of ["daughter-only", "shared"]) {
+    const settings = {...options, tightening};
+    // .52 lies between the old and new error probabilities. Each gene draws independently.
+    const height = attempt({success: true, settings, draws: [.1, .52, .75, .7]});
+    const pair = {height: .55 / 1.1, width: 2};
+    assert.deepEqual(height.result.childRectangle, pair);
+    assert.deepEqual(height.result.parentRectangle, tightening === "shared" ? pair : rectangle);
+    assert.deepEqual(height.result.childGenes, {b: -4, wE: 3});
+    assert.equal(height.stats.errorDraws, 1);
+    assert.equal(height.stats.heightTightenings, 1);
+
+    const width = attempt({success: true, settings, draws: [.6, .2, 0, .1, .5]});
+    assert.deepEqual(width.result.childRectangle, {height: .55, width: 2 / 1.1});
+    assert.deepEqual(width.result.parentRectangle, tightening === "shared" ? width.result.childRectangle : rectangle);
+    assert.deepEqual(width.result.childGenes, {b: 2, wE: 3});
+    assert.equal(width.stats.errorDraws, 2);
+    assert.equal(width.stats.mutations, 1);
+    assert.equal(width.stats.widthTightenings, 1);
+  }
+  assert.deepEqual(genes, {b: -2, wE: 3});
+  assert.deepEqual(rectangle, {height: .55, width: 2});
+});
+
+test("zero coefficients are preserved and range limits keep rectangle values finite and positive", () => {
+  const width = attempt({success: false, draws: [.9], starting: {height: .55, width: Number.MAX_VALUE}});
+  assert.equal(width.result.parentRectangle.width, Number.MAX_VALUE);
+  assert.equal(width.stats.mutationRangeLimits, 1);
+  const height = attempt({
+    success: true, draws: [0], genome: {b: 0, wE: 0},
+    settings: {...options, factor: 4}, starting: {height: Number.MIN_VALUE, width: 2},
+  });
+  assert.equal(height.result.childRectangle.height, Number.MIN_VALUE);
+  assert.deepEqual(height.result.childGenes, {b: 0, wE: 0});
+  assert.equal(height.stats.mutationRangeLimits, 1);
+  assert.equal(height.stats.coefficientCopies, 2);
+  assert.equal(height.stats.eligibleCopies, 0);
+
+  const copy = attempt({
+    success: true, draws: [.8, .99, .75],
+    genome: {b: Number.MAX_VALUE, wE: 0}, starting: {height: 1, width: 2},
+  });
+  assert.ok(Number.isFinite(copy.result.childGenes.b));
+  assert.equal(copy.stats.copyRangeResamples, 1);
 });

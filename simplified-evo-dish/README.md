@@ -1,39 +1,29 @@
-# Evo Dish v0.4.0 — headless research engine
+# Evo Dish command-line engine
 
-Node.js 22 or newer; no dependencies. The current model is the tested two-regime engine adopted from the standalone test kit. No browser UI is provided.
+Use Node.js 22.12 or newer. The engine has no dependencies and uses the same hex and mutation rules as [the browser simulator](https://rusticcampfire.github.io/petri-dish/).
 
-## Inheritance
+## Run and replay
 
-Each successful division selects Normal or Exploration once. Each nonzero coefficient independently draws a copying error at the selected height, and, on error, independently samples a signed uniform relative displacement at the selected width. Zero stays zero. Failed divisions do not select a regime. The default reference retains the parent's genotype; optional parent recopying shares the division's regime and uses independent draws from the original coefficients.
-
-| Parameter | Meaning |
-|---|---|
-| explorationProbability | Probability of Exploration per successful division |
-| normalHeight | Copying error probability per coefficient under Normal |
-| normalWidth | Signed relative displacement half-width under Normal |
-| explorationHeight | Copying error probability per coefficient under Exploration |
-| explorationWidth | Signed relative displacement half-width under Exploration |
-
-On a copying error, x becomes x * (1 + (2U - 1) * width), with U uniform on [0,1). The three probability controls lie in [0,1]; both widths must be positive. Overflow is handled by sampling the representable portion of the displacement interval.
-
-For exploration probability p, Normal height hN and Exploration height hX, the marginal normal and exploration error probabilities are (1-p)hN and phX; two eligible coefficients both receive exploration errors with probability phX².
-
-## Configuration
-
-Only Evoset v3 or native JSON with schemaVersion 3 and a mutation object is accepted by the file loader. Earlier schemas are not compatible.
-
-[examples/s06.evoset](examples/s06.evoset) is the tested S06 reference, radius 4, Exploration height 0.75 and Exploration probability 0.0068465955693014805. The standalone kit's generic defaults retain radius 5 and Exploration height 0.5; use the explicit S06 preset for reference experiments.
-
-## Running
+From the repository root:
 
 ```sh
-node --test test/*.test.cjs
-node run.cjs --config examples/s06.evoset --ticks 2000 --seed first-population
-node evo-test.cjs --config examples/s06.evoset --id 1 --seed first-population --ticks 50000 --out first-population.json
+node --test simplified-evo-dish/test/*.test.cjs
+node simplified-evo-dish/run.cjs --ticks 2000 --seed evo-dish-01
+node simplified-evo-dish/run.cjs --config evo-dish-settings.json --ticks 2000 --seed evo-dish-01
+node simplified-evo-dish/evo-test.cjs --config docs/simulation/defaults.json --id 1 --ticks 35000 --seed evo-dish-01 --out adaptive-01.json
 ```
 
-run.cjs reports pooled 500-tick counts and population summaries. Its historical --mixing flag and mixingProbability setting represent free environmental stirring, not an inherited movement action. The evolutionary runner saves every tick's births, attempts and population, the first sustained hatch, and final efficiency over five estimated mean lifespans. A sustained hatch requires two consecutive full 500-tick windows at or above 70%, both ending at tick 5000 or later.
+Download the active settings from the browser and pass the active seed and desired tick to the CLI to replay it. Settings files use schema version 4 or an Evoset v4 wrapper. The version-3 controls use the [archived engine](https://github.com/RusticCampfire/petri-dish/tree/37ab63c32ea35de3fc48615f3578640a631f590c). The CLI also accepts `--stirring` and `--growth` probability overrides.
 
-Use --after-hatch 10000 to stop 10,000 ticks after hatch, **bounded by the total --ticks limit**. For fresh independent populations supply distinct explicit seeds; the evolutionary runner's omitted seed is deterministic from the run ID. The runner does not overwrite existing output. No checkpoint/resume CLI is included.
+| Mutation field | Meaning |
+| --- | --- |
+| `height` | Initial copying-error probability. Greater than 0 and at most 1. |
+| `width` | Initial positive relative step half-width. |
+| `factor` | Axis multiplier on failure and divisor on success. Greater than 1. |
+| `tightening` | Successful recipients, either `daughter-only` or `shared`. Both use copy-first. |
 
-Results are written locally, not committed to this repository. Historical study files and datasets are intentionally excluded.
+`run.cjs` reports cumulative totals and pooled 500-tick windows. A window with zero attempts has a null success rate. Mutation counters report attempted rectangle adjustments by axis and outcome. Each window includes mean height and width for surviving entities.
+
+`evo-test.cjs` saves the tick trace of births, attempts and population, the first hatch and efficiency across the final five estimated mean lifespans. A hatch requires two consecutive full 500-tick windows with at least 70% success, both ending at tick 5,000 or later. `--after-hatch` limits the follow-up within the total tick cap. The runner refuses to overwrite a result file and identifies the protocol as `adaptive-hex-v1`.
+
+For sampled attempt records, supply `onAttempt(event)` to `new Simulation({settings, seed, onAttempt})` or to `runEvolution`. The callback receives the parent ID, tick, generation, outcome, axis and the parent's pair before and after the event. On success it also receives the daughter ID, inherited pair and pair used to copy her coefficients. For matched comparisons, record the full settings, seed list, engine commit, and stopping rule.
