@@ -11,7 +11,7 @@ const usage = [
   "node run.cjs --ticks N [--config FILE] [--growth P] [--stirring P] [--seed TEXT] [--out FILE]",
   "",
   "  --ticks    Whole number of ticks to advance, including zero.",
-  "  --config   Simplified Evo Dish schemaVersion 4 JSON or Evoset v4.",
+  "  --config   Simplified Evo Dish settings JSON or Evoset (v4 or v5).",
   "  --growth   Probability of growth for an eligible adult, between 0 and 1.",
   "  --stirring   Probability of stirring into a neighboring hex before feeding, between 0 and 1.",
   "  --seed     Text seed for replay. A fresh seed is generated when omitted.",

@@ -1,8 +1,8 @@
 import {Random, foodIncome, chooseActivity, circumference, fits, makeGrid} from "./numerics.mjs";
-import {settingsFor} from "./settings.mjs";
-import {reproduce} from "./mutation.mjs";
+import {settingsFor} from "./settings.mjs?v=6";
+import {reproduce} from "./mutation.mjs?v=6";
 
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 
 function counters() {
   return {
@@ -122,7 +122,8 @@ class Simulation {
 
   makeFounders() {
     const {setup, params} = this.settings;
-    const {height, width} = this.settings.mutation;
+    const {height, width, minHeight, minWidth} = this.settings.mutation;
+    const founderMutation = {height: Math.max(height, minHeight), width: Math.max(width, minWidth)};
     const places = this.cells.map((_, i) => i);
     const energy = Math.min(setup.initialEnergy, setup.initialMass * params.energyCapacity);
     for (let i = 0; i < setup.founders; i++) {
@@ -135,7 +136,7 @@ class Simulation {
         b: Number.isFinite(span) ? setup.biasLow + u * span : (1 - u) * setup.biasLow + u * setup.biasHigh,
         wE: setup.weightRange === 0 ? 0 : weightDraw * setup.weightRange,
       };
-      this.entities.push(this.entity(places[i], setup.initialMass, energy, genes, {height, width}));
+      this.entities.push(this.entity(places[i], setup.initialMass, energy, genes, {...founderMutation}));
     }
   }
 

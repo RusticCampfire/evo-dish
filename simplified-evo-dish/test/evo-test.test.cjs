@@ -10,7 +10,7 @@ test("evolutionary score is reconstructed from the trace; seed is replayable",()
   assert.equal(r.ticks,1000);assert.equal(r.trace.length,1000);assert.equal(r.windows.length,2);
   assert.equal(r.seed,"adaptive-hex-01");
   assert.equal(r.protocol,"adaptive-hex-v1");
-  assert.equal(r.settings.schemaVersion,4);
+  assert.equal(r.settings.schemaVersion,5);
   const last=r.trace.slice(-r.measurementWindow);
   assert.equal(last.reduce((a,b)=>a+b[0],0),r.births);
   assert.equal(last.reduce((a,b)=>a+b[1],0),r.attempts);

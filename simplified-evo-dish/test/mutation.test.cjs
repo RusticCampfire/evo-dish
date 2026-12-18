@@ -7,7 +7,7 @@ const {reproduce} = require("../../docs/simulation/mutation.mjs");
 
 const genes = {b: -2, wE: 3};
 const rectangle = {height: .55, width: 2};
-const options = {factor: 1.1, tightening: "daughter-only"};
+const options = {factor: 1.1, tightening: "daughter-only", minHeight: 0, minWidth: 0};
 
 function attempt({success, draws, starting = rectangle, settings = options, genome = genes}) {
   const stats = counters();
@@ -80,4 +80,23 @@ test("zero coefficients are preserved and range limits keep rectangle values fin
   });
   assert.ok(Number.isFinite(copy.result.childGenes.b));
   assert.equal(copy.stats.copyRangeResamples, 1);
+});
+
+test("success tightens only the selected axis down to its floor for either recipient rule", () => {
+  const starting = {height: .00105, width: .305};
+  for (const tightening of ["daughter-only", "shared"]) {
+    const settings = {factor: 1.1, tightening, minHeight: .001, minWidth: .3};
+    const height = attempt({success: true, draws: [.1, .001025, .75, .9], starting, settings});
+    assert.deepEqual(height.result.childRectangle, {height: .001, width: .305});
+    assert.deepEqual(height.result.parentRectangle, tightening === "shared" ? height.result.childRectangle : starting);
+    assert.equal(height.stats.errorDraws, 1, "the current copy uses the pre-attempt height");
+
+    const width = attempt({success: true, draws: [.6, 0, .75, .9], starting, settings});
+    assert.deepEqual(width.result.childRectangle, {height: .00105, width: .3});
+    assert.deepEqual(width.result.parentRectangle, tightening === "shared" ? width.result.childRectangle : starting);
+    assert.equal(width.result.childGenes.b, -2 * (1 + .5 * .305), "the current copy uses the pre-attempt width");
+
+    const failure = attempt({success: false, draws: [.6], starting: width.result.childRectangle, settings});
+    assert.deepEqual(failure.result.parentRectangle, {height: .00105, width: .3 * 1.1});
+  }
 });

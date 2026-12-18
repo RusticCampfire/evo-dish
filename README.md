@@ -16,7 +16,7 @@ Edits to environment, metabolism, growth and reproduction take effect at a tick 
 
 ## Headless engine
 
-The browser and headless simulation share the v0.5.0 engine. From the repository root, with Node.js 22.12 or newer:
+The browser and headless simulation share the v0.6.0 engine. From the repository root, with Node.js 22.12 or newer:
 
 ```sh
 node --test simplified-evo-dish/test/*.test.cjs

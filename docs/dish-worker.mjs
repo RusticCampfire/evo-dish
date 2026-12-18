@@ -1,5 +1,5 @@
-import {Simulation, VERSION, counters} from "./simulation/model.mjs";
-import {settingsFor, settingsFromFile} from "./simulation/settings.mjs";
+import {Simulation, VERSION, counters} from "./simulation/model.mjs?v=6";
+import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=6";
 
 const RATE_INTERVAL = 750;
 const HISTORY_INTERVAL = 10;
@@ -72,8 +72,9 @@ async function makeRun(seed, settings) {
 }
 
 async function restore(saved) {
-  if (saved?.format !== RUN_FORMAT || saved.version !== 1 || saved.engine !== VERSION) {
-    throw new Error("Choose a saved run from this Evo Dish engine version.");
+  const preFloors = saved?.engine === "0.5.0" && saved.settings?.schemaVersion === 4;
+  if (saved?.format !== RUN_FORMAT || saved.version !== 1 || (saved.engine !== VERSION && !preFloors)) {
+    throw new Error("Choose a saved run from Evo Dish v0.5.0 or v" + VERSION + ".");
   }
   if (!Number.isSafeInteger(saved.tick) || saved.tick < 0 || !Array.isArray(saved.changes)) {
     throw new Error("The saved tick or parameter history is invalid.");

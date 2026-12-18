@@ -1,4 +1,4 @@
-# Evo Dish v0.5.0
+# Evo Dish v0.6.0
 
 Evo Dish is a hex-grid model of reproduction and adaptive copying. The browser and Node runners use the same engine.
 
@@ -25,6 +25,6 @@ Every entity carries a mutation rectangle. Its height h is the error probability
 
 Each attempted division selects height or width with equal probability. A failure multiplies the selected dimension by k for the parent alone. Height saturates at 1. A success copies the daughter's coefficients using the parent's pre-attempt rectangle, then divides the selected dimension by k. The daughter inherits the resulting pair exactly. With daughter-only tightening the parent keeps its prior pair. With shared tightening the parent also receives the tighter pair. The parent's bias and energy weight stay as they were. Skipped attempts leave the rectangle alone.
 
-Default founders start with h = 0.55 and w = 2. The default factor is k = 1.1 and the default recipient is daughter only. These are starting settings for comparison. Numerical bounds keep the pair positive and finite. The engine counts selected axes by outcome, height saturation, representational limits, coefficient error draws and actual changes. If a copy overflows, the engine resamples within the representable portion of the multiplier interval.
+The floors are independent. Founder values and later adjustments are bounded below by the configured minimum for each axis. The defaults are h = 0.55, w = 2, minimum h = 0.001 (0.1% copying-error probability), and minimum w = 0.3 (±30% relative step). The default factor is k = 1.1 and the default recipient is daughter only. Zero removes the configured floor for that axis. Numerical bounds keep the pair positive and finite. The engine counts selected axes by outcome, height saturation, representational limits, coefficient error draws and actual changes. If a copy overflows, the engine resamples within the representable portion of the multiplier interval.
 
 See the [engine guide](simplified-evo-dish/README.md) for reproduction traces and CLI usage.

@@ -2,14 +2,16 @@ function pickAxis(random) {
   return random.unit() < 0.5 ? "height" : "width";
 }
 
-function adjust(rectangle, axis, factor, success, stats) {
+function adjust(rectangle, axis, settings, success, stats) {
   const value = rectangle[axis];
+  const {factor, minHeight, minWidth} = settings;
   const next = success ? value / factor : value * factor;
   const ceiling = axis === "height" ? 1 : Number.MAX_VALUE;
+  const floor = axis === "height" ? minHeight : minWidth;
   if (!success && axis === "height" && next >= 1) stats.heightSaturations++;
-    if (next === 0 || (next === value && (success || value !== ceiling)) ||
+  if (next === 0 || (next === value && (success || value !== ceiling)) ||
       (axis === "width" && !Number.isFinite(next))) stats.mutationRangeLimits++;
-  return {...rectangle, [axis]: Math.max(Number.MIN_VALUE, Math.min(ceiling, next))};
+  return {...rectangle, [axis]: Math.max(Number.MIN_VALUE, floor, Math.min(ceiling, next))};
 }
 
 function displace(value, width, random, stats) {
@@ -42,7 +44,7 @@ function copyGenome(genes, {height, width}, random, stats) {
 
 export function reproduce(genes, rectangle, settings, success, random, stats) {
   const axis = pickAxis(random);
-  const adjusted = adjust(rectangle, axis, settings.factor, success, stats);
+  const adjusted = adjust(rectangle, axis, settings, success, stats);
   const parentRectangle = !success || settings.tightening === "shared" ? adjusted : rectangle;
   if (!success) {
     stats[axis === "height" ? "heightWidenings" : "widthWidenings"]++;

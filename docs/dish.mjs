@@ -1,6 +1,6 @@
 import {reproductionProfile} from "./reproduction-profile.mjs";
-import {mountEditor} from "./dish-settings.mjs?v=2";
-import {VERSION} from "./simulation/model.mjs";
+import {mountEditor} from "./dish-settings.mjs?v=6";
+import {VERSION} from "./simulation/model.mjs?v=6";
 
 const byId = id => document.getElementById(id);
 const play = byId("play");
@@ -23,7 +23,7 @@ const loadRun = byId("load-run");
 const runFile = byId("run-file");
 const fileStatus = byId("file-status");
 const editor = mountEditor(tune);
-const worker = new Worker(new URL("./dish-worker.mjs?v=2", import.meta.url), {type: "module"});
+const worker = new Worker(new URL("./dish-worker.mjs?v=6", import.meta.url), {type: "module"});
 const whole = new Intl.NumberFormat();
 const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumSignificantDigits: 3});
 const compact = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 4});

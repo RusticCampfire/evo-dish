@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "setup": {
     "radius": 4,
     "founders": 30,
@@ -32,6 +32,8 @@
   "mutation": {
     "height": 0.55,
     "width": 2,
+    "minHeight": 0.001,
+    "minWidth": 0.3,
     "factor": 1.1,
     "tightening": "daughter-only"
   }

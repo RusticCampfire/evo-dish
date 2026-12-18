@@ -13,12 +13,14 @@ node simplified-evo-dish/run.cjs --config evo-dish-settings.json --ticks 2000 --
 node simplified-evo-dish/evo-test.cjs --config docs/simulation/defaults.json --id 1 --ticks 35000 --seed evo-dish-01 --out adaptive-01.json
 ```
 
-Download the active settings from the browser and pass the active seed and desired tick to the CLI to replay it. Settings files use schema version 4 or an Evoset v4 wrapper. The version-3 controls use the [archived engine](https://github.com/RusticCampfire/petri-dish/tree/37ab63c32ea35de3fc48615f3578640a631f590c). The CLI also accepts `--stirring` and `--growth` probability overrides.
+Download the active settings from the browser and pass the active seed and desired tick to the CLI to replay it. New settings files use schema version 5 or an Evoset v5 wrapper. Version-4 settings load with both floors disabled to reproduce the earlier behavior. The version-3 controls use the [archived engine](https://github.com/RusticCampfire/petri-dish/tree/37ab63c32ea35de3fc48615f3578640a631f590c). The CLI also accepts `--stirring` and `--growth` probability overrides.
 
 | Mutation field | Meaning |
 | --- | --- |
 | `height` | Initial copying-error probability. Greater than 0 and at most 1. |
 | `width` | Initial positive relative step half-width. |
+| `minHeight` | Minimum copying-error probability. Defaults to 0.001. |
+| `minWidth` | Minimum relative step half-width. Defaults to 0.3. |
 | `factor` | Axis multiplier on failure and divisor on success. Greater than 1. |
 | `tightening` | Successful recipients, either `daughter-only` or `shared`. Both use copy-first. |
 

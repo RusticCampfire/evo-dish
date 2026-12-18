@@ -1,4 +1,4 @@
-import {settingsFor, settingsFromFile} from "./simulation/settings.mjs";
+import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=6";
 
 const STORAGE_KEY = "evo-dish.adaptive-presets.v1";
 const GROUPS = [
@@ -38,6 +38,8 @@ const GROUPS = [
   ["Inheritance", "mutation", [
     ["height", "Initial error chance", "", 0, 1],
     ["width", "Initial step half-width", "", 0],
+    ["minHeight", "Minimum height", "error probability", 0, 1],
+    ["minWidth", "Minimum width", "relative step half-width", 0],
     ["factor", "Adjustment factor", "", 1],
   ]],
 ];
