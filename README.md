@@ -24,8 +24,16 @@ New runs open paused with **Max** speed and a **0.5 s** display refresh. Loading
 - Click an entity to inspect its energy, mass, ancestry and genes. Click again to cycle through overlaps. Use the arrow keys with the map focused to change the selected ID. Zoom follows the selected entity. **Fit dish** or Escape resets the view.
 - Food in reach includes newly recycled material at the end of the tick. Several entities can reach the same pellet. The operator can inspect these quantities. The entities still use stored energy alone to decide whether to attempt division.
 - Compare births per tick and the fraction of attempts that succeed using the history selector. Both use the last 100 ticks, or all ticks available for a younger run.
-- Live environment edits take effect between ticks. Geometry, founder settings and inheritance apply on **Start new run**. **Reset run** starts from the active settings and seed. **Download settings** exports the active configuration.
+- Live edits take effect between ticks, including while paused. Geometry, founder settings, initial mutation values and the factor inheritance mode apply on **Start new run**. **Reset run** starts from the active settings and seed. **Download settings** exports the active configuration.
 - Under **Playback and run files**, set a future pause tick, then **Save run**. Open the saved file with **Load run** to continue from that exact state. To compare two interventions, save once and reload that file before each branch. The checkpoint includes the current positions, all remaining pellets, inherited state, random streams, run history, recent observation window, seed and parameter changes.
+
+## Change mutation during a run
+
+Under **Inheritance · Live**, raising **Minimum height** or **Minimum width** immediately raises every value below that minimum. Lowering a minimum lets future successes tighten further. It leaves current values in place. **Tighten after success** determines who tightens on the next successful division.
+
+In **Fixed** mode all four **Response factors** apply live, starting with the next attempt. In inherited modes the four inputs set founder values for a new run. Existing lineages keep their own factors.
+
+For a comparison, pause and save the run before changing a minimum. Reload that checkpoint to test each value against the same population. Saved runs with live mutation edits use run format 4 and require the updated viewer. Older runs still load.
 
 ## Continuous 01
 

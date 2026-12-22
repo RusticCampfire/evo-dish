@@ -1,7 +1,7 @@
-import {makeRun, restore} from "./run.mjs?v=12";
+import {makeRun, restore, editedSettings} from "./run.mjs?v=14";
 
-// The live run alone owns the edit log. Every entry replaces the entire
-// parameter set after its tick. A seek never edits the live run or its RNG.
+// The live run alone owns the edit log. Each tick has one parameter snapshot
+// and any ordered mutation edits. A seek never edits the live run or its RNG.
 const CACHE_TARGET = 80 * 1024 * 1024;
 const INITIAL_STRIDE = 64;
 function estimate(run) {
@@ -61,6 +61,8 @@ class Timeline {
     const change = this.live.changes[this.index];
     if (change?.tick === this.cursor.sim.tick) {
       this.cursor.sim.settings = {...this.cursor.sim.settings, params: change.params};
+      for (const edit of change.mutationEdits ?? [])
+        this.cursor.applySettings(editedSettings(this.cursor.sim.settings, {}, edit));
       this.index++;
     }
   }

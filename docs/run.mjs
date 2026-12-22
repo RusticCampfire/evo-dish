@@ -1,12 +1,21 @@
 import {initialFactors} from "./simulation/factors.mjs?v=10";
 import {Simulation, VERSION, counters} from "./simulation/model.mjs?v=12";
-import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=12";
+import {settingsFor, settingsFromFile, liveMutationKeys} from "./simulation/settings.mjs?v=14";
 
 
 const HISTORY_INTERVAL = 10;
 const HISTORY_LIMIT = 501;
 const SUCCESS_WINDOW = 100;
 const RUN_FORMAT = "evo-dish-continuous-run";
+
+function editedSettings(settings, params, mutation) {
+  const allowed = liveMutationKeys(settings.mutation.factorInheritance);
+  if (!mutation || typeof mutation !== "object" || Array.isArray(mutation) ||
+      Object.keys(mutation).some(key => !allowed.includes(key)))
+    throw new Error("Only mutation minimums, tightening and fixed response factors can change live.");
+  return settingsFor({...settings, params: {...settings.params, ...params},
+    mutation: {...settings.mutation, ...mutation}});
+}
 
 class Run {
   constructor(seed, digest, settings) {
@@ -53,15 +62,44 @@ class Run {
     }
   }
 
-  tune(params) {
-    this.sim.settings = settingsFor({...this.sim.settings, params: {...this.sim.settings.params, ...params}});
-    const change = {tick: this.sim.tick, params: this.sim.settings.params};
-    if (this.changes.at(-1)?.tick === change.tick) this.changes[this.changes.length - 1] = change;
-    else this.changes.push(change);
+  // Live edits and historical replay must perform the same intervention.
+  // Never mutate rectangles in place. Earlier checkpoints may share them.
+  applySettings(settings) {
+    const before = this.sim.settings.mutation;
+    const {minHeight, minWidth} = settings.mutation;
+    this.sim.settings = settings;
+    if (minHeight > before.minHeight || minWidth > before.minWidth) {
+      for (const entity of this.sim.entities) {
+        const {height, width} = entity.mutation;
+        if (height < minHeight || width < minWidth)
+          entity.mutation = {height: Math.max(height, minHeight), width: Math.max(width, minWidth)};
+      }
+    }
+    if (this.history.at(-1).tick === this.sim.tick)
+      this.history[this.history.length - 1] = this.sample();
+  }
+
+  tune(params = {}, mutation = {}) {
+    const current = this.sim.settings;
+    const settings = editedSettings(current, params, mutation);
+    const mutationChanged = Object.keys(mutation).some(key => current.mutation[key] !== mutation[key]);
+    if (!mutationChanged && Object.keys(params).every(key => current.params[key] === params[key])) return false;
+    this.applySettings(settings);
+    const tick = this.sim.tick;
+    let change = this.changes.at(-1);
+    if (change?.tick !== tick) {
+      change = {tick};
+      this.changes.push(change);
+    }
+    change.params = settings.params;
+    // Raising and then lowering a floor while paused leaves the raised values
+    // in the population. Store the order even when there is only one marker.
+    if (mutationChanged) (change.mutationEdits ??= []).push({...mutation});
+    return true;
   }
 
   // Historical views have their own mutable state. Rows and samples are
-  // append-only, so checkpoints can share their contents safely.
+  // replaced rather than mutated, so checkpoints can share them safely.
   fork() {
     return Object.assign(Object.create(Run.prototype), this, {
       sim: this.sim.fork(), totals: {...this.totals}, changes: [],
@@ -71,7 +109,8 @@ class Run {
 
   save() {
     return structuredClone({
-      format: RUN_FORMAT, version: 3, engine: VERSION, seed: this.sim.seed,
+      format: RUN_FORMAT, version: this.changes.some(c => c.mutationEdits) ? 4 : 3,
+      engine: VERSION, seed: this.sim.seed,
       initialSettings: this.initialSettings, tick: this.sim.tick, changes: this.changes,
       state: this.sim.checkpoint(), totals:this.totals, recent:this.recent,
       peak:this.peak, history:this.history,
@@ -88,7 +127,7 @@ async function makeRun(seed, settings) {
 
 async function restore(saved) {
   const legacy = saved?.version === 2 && saved.engine === "0.8.0";
-  if (saved?.format !== RUN_FORMAT || (!legacy && (saved.version !== 3 || saved.engine !== VERSION)) ||
+  if (saved?.format !== RUN_FORMAT || (!legacy && (![3, 4].includes(saved.version) || saved.engine !== VERSION)) ||
       saved.state?.engine !== saved.engine || saved.state.tick !== saved.tick || !Array.isArray(saved.changes) ||
       saved.initialSettings?.schemaVersion !== (legacy ? 7 : 8) ||
       saved.state.settings?.schemaVersion !== saved.initialSettings.schemaVersion)
@@ -108,18 +147,26 @@ async function restore(saved) {
       throw new Error("Invalid starting checkpoint.");
     next.legacyStart = base;
   }
-  let previous = -1;
+  let previous = -1, expected = initial;
   for (const change of saved.changes) {
     if (!Number.isSafeInteger(change?.tick) || change.tick <= previous || change.tick > saved.tick ||
         !change.params || Object.keys(change.params).length !== Object.keys(initial.params).length)
       throw new Error("Invalid parameter history.");
-    const params = settingsFor({...saved.initialSettings,params:change.params}).params;
-    next.changes.push({tick:change.tick,params});
+    expected = settingsFor({...saved.initialSettings, params:change.params, mutation:expected.mutation});
+    const entry = {tick:change.tick, params:expected.params};
+    if (Object.hasOwn(change, "mutationEdits")) {
+      if (saved.version !== 4 || !Array.isArray(change.mutationEdits) || !change.mutationEdits.length ||
+          change.tick < (next.legacyStart?.tick ?? 0)) throw new Error("Invalid mutation history.");
+      for (const edit of change.mutationEdits) expected = editedSettings(expected, {}, edit);
+      entry.mutationEdits = structuredClone(change.mutationEdits);
+    }
+    next.changes.push(entry);
     previous = change.tick;
   }
-  const expected = {...initial,params:next.changes.at(-1)?.params ?? initial.params};
   const validCounts = row => next.keys.every(k=>Number.isFinite(row?.[k]) && row[k]>=0);
   if (JSON.stringify(expected)!==JSON.stringify(next.sim.settings) ||
+      next.sim.entities.some(e=>e.mutation.height < expected.mutation.minHeight ||
+        e.mutation.width < expected.mutation.minWidth) ||
       !validCounts(saved.totals) || !Array.isArray(saved.recent) ||
       saved.recent.length!==Math.min(SUCCESS_WINDOW,saved.tick) ||
       !saved.recent.every((a,i)=>validCounts(a) && a.tick===saved.tick-saved.recent.length+i+1) ||
@@ -133,4 +180,4 @@ async function restore(saved) {
   next.recentAttempts=next.recent.reduce((n,a)=>n+a.reproductionAttempts,0);
   return next;
 }
-export {Run, makeRun, restore};
+export {Run, makeRun, restore, editedSettings};

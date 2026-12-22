@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#111916">
   <title>Evo Dish · Adaptive mutation rates</title>
   <link id="favicon" rel="icon" type="image/png" sizes="64x64">
-  <link rel="stylesheet" href="./dish.css?v=13">
-  <script type="module" src="./dish.mjs?v=12"></script>
+  <link rel="stylesheet" href="./dish.css?v=14">
+  <script type="module" src="./dish.mjs?v=14"></script>
 </head>
 <body>
   <header class="site-header">
@@ -188,16 +188,16 @@
               <p class="form-note" id="settings-note" role="status"></p>
               <div id="parameter-groups">
                 <details id="factor-editor">
-                  <summary>Response factors</summary>
+                  <summary>Response factors<span class="version" id="factor-scope"></span></summary>
                   <div class="factor-controls">
-                    <label for="factorInheritance">How factors change</label>
+                    <label for="factorInheritance">How factors change · Next run</label>
                     <select id="factorInheritance" name="mutation.factorInheritance">
                       <option value="fixed">Fixed</option>
                       <option value="relative">Inherited · relative</option>
                       <option value="retention">Inherited · retention</option>
                       <option value="log">Inherited · logarithmic</option>
                     </select>
-                    <table aria-label="Initial response factors">
+                    <table id="factor-table" aria-label="Initial response factors">
                       <thead><tr><th></th><th scope="col">Height</th><th scope="col">Width</th></tr></thead>
                       <tbody>
                         <tr><th scope="row">Widen ×</th>

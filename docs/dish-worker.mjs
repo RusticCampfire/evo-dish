@@ -1,6 +1,6 @@
 import {packPellets} from "./dish-pellets.mjs?v=11";
-import {makeTimeline} from "./timeline.mjs?v=12";
-import {makeRun, restore} from "./run.mjs?v=12";
+import {makeTimeline} from "./timeline.mjs?v=14";
+import {makeRun, restore} from "./run.mjs?v=14";
 const RATE_INTERVAL = 750;
 let run;
 let timer;
@@ -227,10 +227,9 @@ self.onmessage = async ({data}) => {
         schedule(Math.max(0, nextTick - performance.now()));
         break;
       case "tune":
-        if (Object.entries(data.params).every(([key, value]) => run.sim.settings.params[key] === value)) break;
-        run.tune(data.params);
+        if (!run.tune(data.params, data.mutation)) break;
         postMessage({type: "tuned", settings: run.sim.settings, tick: run.sim.tick});
-        if (!running) publish();
+        if (!running || (data.mutation && refresh)) publish();
         break;
       case "download-settings":
         postMessage({type: "settings", settings: run.sim.settings});

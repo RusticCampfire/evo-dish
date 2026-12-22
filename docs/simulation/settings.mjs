@@ -2,6 +2,13 @@ import {factorKeys} from "./factors.mjs?v=10";
 import defaults from "./defaults.json?v=12" with {type: "json"};
 
 const SCHEMA_VERSION = defaults.schemaVersion;
+// In inherited modes each entity carries its own four factors. The editor
+// values in those modes are founder settings, never population overrides.
+export function liveMutationKeys(mode) {
+  const keys = ["minHeight", "minWidth", "tightening"];
+  return mode === "fixed" ? [...keys, ...factorKeys] : keys;
+}
+
 function record(value, label) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError(label + " must be an object.");
   return value;

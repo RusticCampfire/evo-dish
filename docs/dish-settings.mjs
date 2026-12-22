@@ -1,5 +1,5 @@
 import {factorKeys} from "./simulation/factors.mjs?v=10";
-import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=12";
+import {settingsFor, settingsFromFile, liveMutationKeys} from "./simulation/settings.mjs?v=14";
 
 const STORAGE_KEY = "evo-dish.continuous-presets.v1";
 const GROUPS = [
@@ -38,9 +38,11 @@ const GROUPS = [
     ["biasHigh", "Bias upper bound"],
     ["weightRange", "Founder energy weight range", "±", 0],
   ]],
-  ["Inheritance", "mutation", [
+  ["Initial mutation", "mutation", [
     ["height", "Initial error chance", "", 0, 1],
     ["width", "Initial step half-width", "", 0],
+  ]],
+  ["Inheritance", "mutation", [
     ["minHeight", "Minimum height", "error probability", 0, 1],
     ["minWidth", "Minimum width", "relative step half-width", 0],
   ]],
@@ -48,6 +50,7 @@ const GROUPS = [
 
 const byId = id => document.getElementById(id);
 const defaults = settingsFor();
+let activeMode = defaults.mutation.factorInheritance;
 const presets = byId("preset");
 const remove = byId("remove-preset");
 const seed = byId("seed");
@@ -72,15 +75,22 @@ function note(message, error = false) {
   notes.classList.toggle("error", error);
 }
 
+function factorsAreLive() {
+  return activeMode === "fixed" && byId("factorInheritance").value === "fixed";
+}
+
 function explainFactors() {
   const mode = byId("factorInheritance").value;
+  const live = factorsAreLive();
+  byId("factor-scope").textContent = live ? " · Live" : " · Next run";
+  byId("factor-table").setAttribute("aria-label", live ? "Live response factors" : "Initial response factors");
   const notes = {
     fixed: "Failure multiplies one axis. Success divides one axis. Set a factor to 1 to disable that response.",
     relative: "Daughters inherit four factors. Copying errors change each factor’s distance from 1 by a relative step. A starting value of 1 stays fixed.",
     retention: "Daughters inherit four factors. Copying errors vary the reciprocal of each factor within the valid interval from 0 to 1. A starting value of 1 stays fixed.",
     log: "Daughters inherit four factors. Opposite steps multiply or divide the distance from 1 by the same amount. A starting value of 1 stays fixed.",
   };
-  byId("factor-note").textContent = notes[mode];
+  byId("factor-note").textContent = (mode !== activeMode ? "Mode and factors apply on the next run. " : "") + notes[mode];
 }
 
 function mountGroups(onLiveEdit) {
@@ -89,13 +99,17 @@ function mountGroups(onLiveEdit) {
     input.name = "mutation." + key;
     fields.mutation.set(key, input);
   }
-  byId("factorInheritance").addEventListener("change", explainFactors);
+  byId("factorInheritance").addEventListener("change", () => {
+    for (const key of factorKeys) cancelEdit(byId(key));
+    explainFactors();
+  });
   const groups = byId("parameter-groups");
   for (const [title, section, definitions] of GROUPS) {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
     summary.textContent = title;
-    if (section === "params") {
+    const inheritance = section === "mutation" && definitions.every(([key]) => liveMutationKeys().includes(key));
+    if (section === "params" || inheritance) {
       const scope = document.createElement("span");
       scope.className = "version";
       scope.textContent = " · Live";
@@ -124,26 +138,37 @@ function mountGroups(onLiveEdit) {
       fields[section].set(key, input);
       if (key === "pelletsPerFood") input.setAttribute("aria-label", "Pellets per food unit");
     }
-    if (section === "mutation") {
+    if (inheritance) {
       const row = document.createElement("label");
+      row.className = "tightening-rule";
       row.textContent = "Tighten after success";
       const select = document.createElement("select");
       select.id = "tightening";
+      select.name = "mutation.tightening";
       select.add(new Option("Daughter only", "daughter-only"));
       select.add(new Option("Parent and daughter", "shared"));
       fields.mutation.set("tightening", select);
       row.append(select);
       container.append(row);
+      const help = document.createElement("p");
+      help.className = "form-note";
+      help.textContent = "Raising a minimum lifts lower values immediately. Lowering it allows future tightening.";
+      container.append(help);
     }
     details.append(summary, container);
     if (title === "Environment" || title === "Dish geometry") details.open = true;
     groups.insertBefore(details, byId("factor-editor"));
   }
-  const liveField = input => fields.params.get(input.id) === input;
+  function liveSection(input) {
+    if (fields.params.get(input.id) === input) return "params";
+    if (fields.mutation.get(input.id) === input && liveKeys().includes(input.id)) return "mutation";
+  }
   function commit(input) {
     cancelEdit(input);
+    const section = liveSection(input);
+    if (!section) return;
     try {
-      onLiveEdit({[input.id]: readField(input)});
+      onLiveEdit({[section]: {[input.id]: readField(input)}});
     } catch (error) {
       note(error.message, true);
     }
@@ -151,15 +176,15 @@ function mountGroups(onLiveEdit) {
 
   groups.addEventListener("input", ({target}) => {
     selectPreset("");
-    if (!liveField(target)) return;
+    if (!liveSection(target)) return;
     cancelEdit(target);
     if (target.validity.valid) liveTimers.set(target, setTimeout(() => commit(target), 350));
   });
   groups.addEventListener("change", ({target}) => {
-    if (liveField(target)) commit(target);
+    if (liveSection(target)) commit(target);
   });
   groups.addEventListener("keydown", event => {
-    if (event.key === "Enter" && liveField(event.target)) {
+    if (event.key === "Enter" && event.target.type === "number" && liveSection(event.target)) {
       event.preventDefault();
       commit(event.target);
     }
@@ -198,8 +223,13 @@ function readSettings() {
   return settingsFor({setup: readSection("setup"), params: readSection("params"), mutation: readSection("mutation")});
 }
 
+function liveKeys() {
+  return liveMutationKeys(factorsAreLive() ? "fixed" : undefined);
+}
+
 function readLiveSettings() {
-  return settingsFor({params: readSection("params")}).params;
+  const mutation = Object.fromEntries(liveKeys().map(key => [key, readField(fields.mutation.get(key))]));
+  return {params: readSection("params"), mutation};
 }
 
 function refreshPresetOptions() {
@@ -324,6 +354,10 @@ export function mountEditor(onLiveEdit) {
       }
     },
     note, readSettings, readLiveSettings, cancelScheduled,
+    setActiveMode(mode) {
+      activeMode = mode;
+      explainFactors();
+    },
     readSeed() {
       if (!seed.reportValidity()) throw new Error("Enter a seed for the new run.");
       return seed.value;

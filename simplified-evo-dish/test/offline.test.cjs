@@ -176,3 +176,46 @@ test("timed views skip stale frames, transfer only display data and always deliv
   assert.equal(results.at(-1).type,"past");
   assert.equal(timers.size,0);
 });
+
+test("offline worker accepts live mutation edits while running and restores a paused intervention",async()=>{
+  const messages=[],timers=new Map();
+  let nextId=0;
+  const scope={crypto,TextEncoder,performance,structuredClone,self:{},
+    setTimeout:fn=>{timers.set(++nextId,fn); return nextId;},clearTimeout:id=>timers.delete(id),
+    postMessage:data=>messages.push(structuredClone(data))};
+  vm.runInNewContext(worker,scope);
+  const send=async(type,body={})=>{
+    await scope.self.onmessage({data:structuredClone({type,...body})});
+    assert.ok(!messages.some(m=>m.type==="error" || m.type==="seek-error"));
+  };
+  const last=kind=>messages.findLast(m=>m.type===kind);
+  await send("new",{seed:"live mutation"});
+  await send("step");
+  const original=last("frame");
+  await send("run");
+  const mutation={minHeight:1,minWidth:4,tightening:"shared",
+    widenHeight:1.2,widenWidth:1.3,tightenHeight:1.4,tightenWidth:1.5};
+  await send("tune",{mutation});
+  const edited=last("frame");
+  assert.equal(edited.running,true);
+  assert.equal(edited.sample.tick,original.sample.tick);
+  assert.equal(edited.sample.meanMutationHeight,1);
+  assert.equal(edited.sample.meanMutationWidth,4);
+  assert.deepEqual(edited.settings.mutation,{...original.settings.mutation,...mutation});
+  await send("pause");
+  await send("tune",{params:{leap:0},mutation:{minHeight:.01,minWidth:.2}});
+  await send("save");
+  const saved=last("saved").saved;
+  await send("step");
+  const expected=last("frame");
+  await send("load",{saved});
+  assert.deepEqual(last("replaced").changeTicks,[1]);
+  assert.deepEqual(last("frame").entities,edited.entities);
+  await send("step");
+  assert.deepEqual(last("frame").entities,expected.entities);
+  await send("seek",{tick:0,id:1});
+  assert.deepEqual(last("past").settings,original.settings);
+  await send("seek",{tick:1,id:2});
+  assert.deepEqual(last("past").entities,edited.entities);
+  assert.deepEqual(last("past").settings,saved.state.settings);
+});

@@ -2,7 +2,7 @@ import {mountFavicon} from "./dish-favicon.mjs?v=12";
 import {createPelletPainter, foodInReach} from "./dish-pellets.mjs?v=11";
 import {factorKeys} from "./simulation/factors.mjs?v=10";
 import {reproductionProfile} from "./reproduction-profile.mjs";
-import {mountEditor} from "./dish-settings.mjs?v=12";
+import {mountEditor} from "./dish-settings.mjs?v=14";
 import {VERSION} from "./simulation/model.mjs?v=12";
 
 const byId = id => document.getElementById(id);
@@ -28,7 +28,7 @@ const loadRun = byId("load-run");
 const runFile = byId("run-file");
 const fileStatus = byId("file-status");
 const editor = mountEditor(tune);
-const worker = new Worker(new URL("./dish-worker.mjs?v=12", import.meta.url), {type: "module"});
+const worker = new Worker(new URL("./dish-worker.mjs?v=14", import.meta.url), {type: "module"});
 const whole = new Intl.NumberFormat();
 const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumSignificantDigits: 3});
 const compact = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 4});
@@ -187,8 +187,8 @@ function command(type) {
   send(type);
 }
 
-function tune(params) {
-  if (!loading && !reviewing() && snapshot && reason !== "error") send("tune", {params});
+function tune(changes) {
+  if (!loading && !reviewing() && snapshot && reason !== "error") send("tune", changes);
 }
 
 function replace(type, values) {
@@ -367,6 +367,7 @@ worker.addEventListener("message", ({data}) => {
       break;
     case "replaced":
       changeTicks = data.changeTicks;
+      editor.setActiveMode(snapshot.settings.mutation.factorInheritance);
       editor.note("");
       fileStatus.textContent = "";
       loading = false;
