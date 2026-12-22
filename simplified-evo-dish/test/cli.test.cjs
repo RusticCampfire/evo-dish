@@ -22,7 +22,7 @@ test("CLI reads only the new preset format and reproduces the JSON report", t =>
   assert.equal(r.version,"0.9.0");
   assert.deepEqual(r.settings.mutation,preset.settings.mutation);
   assert.equal(r.settings.params.leap,1);
-  writeFileSync(config,JSON.stringify({...preset,format:"petri-dish-preset",version:2}));
+  writeFileSync(config,JSON.stringify({...preset,format:"evo-dish-preset",version:2}));
   assert.notEqual(spawnSync(process.execPath,[...args,"--out",out]).status,0);
   assert.equal(readFileSync(out,"utf8"),saved);
   writeFileSync(config,JSON.stringify({...preset,version:3}));

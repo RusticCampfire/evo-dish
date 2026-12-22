@@ -1,4 +1,4 @@
-// The original Petri Dish mark used a 40px badge and three orbiting cells.
+// The original Evo Dish mark used a 40px badge and three orbiting cells.
 // Cache the PNGs once so animation never needs the simulation or a redraw.
 export function mountFavicon(link) {
   const canvas = document.createElement("canvas");

@@ -1,4 +1,4 @@
-// Numerical kernels and hex geometry from RusticCampfire/petri-dish v0.5 (a9b648b).
+// Numerical kernels and hex geometry from RusticCampfire/evo-dish v0.5 (a9b648b).
 const DIRECTIONS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 const UINT32 = 4294967296;
 
