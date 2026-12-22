@@ -1,4 +1,4 @@
-# Evo Dish · Continuous space
+# Evo Dish · Adaptive mutation rates
 
 **[Run Evo Dish v0.9.0](https://rusticcampfire.github.io/evo-dish/)** · [Model](SPECIFICATION.md) · [Command line](simplified-evo-dish/README.md) · [Previous hex simulator](https://rusticcampfire.github.io/evo-dish/hex/)
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111916">
-  <title>Evo Dish · Continuous space</title>
+  <title>Evo Dish · Adaptive mutation rates</title>
   <link id="favicon" rel="icon" type="image/png" sizes="64x64">
   <style>
 :root {
@@ -178,7 +178,7 @@ dd { margin: 4px 0 0; font: 1.14rem var(--mono); overflow-wrap: anywhere; }
   .page-identity { gap: 8px; }
   .brand { font-size: 1rem; }
   .brand::before { margin-right: 6px; }
-  .mode-title { padding-inline-start: 8px; font-size: .75rem; }
+  .mode-title { padding-inline-start: 8px; font-size: .75rem; white-space: normal; text-wrap: balance; }
   nav { gap: 10px; font-size: .78rem; }
   .legend { gap: 7px; font-size: .67rem; }
   .speed { grid-template-columns: minmax(0, 1fr); gap: 3px; }
@@ -192,7 +192,7 @@ dd { margin: 4px 0 0; font: 1.14rem var(--mono); overflow-wrap: anywhere; }
 }
 
 @media (max-width: 360px) {
-  .mode-title { white-space: normal; }
+  .site-header nav { flex-direction: column; align-items: flex-end; gap: 0; }
 }
 
 .factor-controls { padding: 0 9px 10px; }
@@ -2445,7 +2445,7 @@ return {};
   <header class="site-header">
     <h1 class="page-identity">
       <a class="brand" href="#">Evo Dish</a>
-      <span class="mode-title">Continuous space</span>
+      <span class="mode-title">Adaptive mutation rates</span>
     </h1>
     <span class="version">Offline · Passive stirring</span>
   </header>
