@@ -1,3 +1,4 @@
+import {packPellets} from "./dish-pellets.mjs?v=11";
 import {makeTimeline} from "./timeline.mjs?v=10";
 import {makeRun, restore} from "./run.mjs?v=10";
 const RATE_INTERVAL = 750;
@@ -9,7 +10,7 @@ let speed = 0;
 let refresh = 500;
 let pauseAt = 0;
 let nextTick, lastFrame, rateTick, rateTime;
-let frame = 0, waitingForFrame = 0;
+let frame = 0, waitingForFrame = 0, displayInFlight = 0;
 let reason = "paused";
 
 let timeline, seekTimer;
@@ -20,16 +21,26 @@ function view(source) {
   let maxGeneration = null;
   for (const entity of sim.entities) maxGeneration = Math.max(maxGeneration ?? 0, entity.generation);
   return {
-    seed: sim.seed, settings: sim.settings, sample, pellets: sim.pellets,
+    seed: sim.seed, settings: sim.settings, sample, pellets: packPellets(sim.pellets),
     entities: sim.entities, totals, history, latest, peak, maxGeneration,
   };
 }
 
+function postView(source, header) {
+  const snapshot = view(source);
+  postMessage({...header, ...snapshot}, [snapshot.pellets.buffer]);
+}
+
 function publish(wait = false) {
+  // At a timed refresh, keep at most one live display update in flight.
+  // Never block the simulation on it. Pause and checkpoint frames bypass
+  // this gate. Explicit "Every tick" mode still waits for each paint.
+  if (running && !wait && displayInFlight) return;
   lastFrame = performance.now();
   frame++;
   if (wait) waitingForFrame = frame;
-  postMessage({type: "frame", frame, wait, running, reason, first: timeline.first, ...view(run)});
+  else if (running) displayInFlight = frame;
+  postView(run, {type: "frame", frame, wait, running, reason, first: timeline.first});
 }
 
 function cancelSeek() {
@@ -48,13 +59,13 @@ function seek({id, tick, preview}) {
         start = false;
       }
       if (timeline.advance(performance.now() + 8)) {
-        postMessage({type: "past", id, ...view(timeline.cursor)});
+        postView(timeline.cursor, {type: "past", id});
         return;
       }
       // During a drag, show a real intermediate frame and label it with
       // its actual tick. The exact target follows unless superseded.
       if (preview && tick - timeline.cursor.sim.tick <= timeline.stride) {
-        postMessage({type: "past", id, ...view(timeline.cursor)});
+        postView(timeline.cursor, {type: "past", id});
         preview = false;
       }
       if (performance.now() - previous > 350) {
@@ -81,7 +92,7 @@ function stop(state = "paused") {
   clearTimeout(timer);
   timer = undefined;
   running = false;
-  waitingForFrame = 0;
+  waitingForFrame = displayInFlight = 0;
   reason = state;
   postMessage({type: "rate", value: 0});
 }
@@ -116,7 +127,7 @@ function pump() {
     if (!running || (!refresh && advanced) || (refresh && now - lastFrame >= refresh)) {
       publish(running && !refresh);
     }
-    const viewDelay = refresh ? lastFrame + refresh - now : Infinity;
+    const viewDelay = refresh && !displayInFlight ? lastFrame + refresh - now : Infinity;
     schedule(Math.max(0, Math.min(nextTick - now, viewDelay)));
   } catch (error) {
     stop("error");
@@ -151,7 +162,7 @@ self.onmessage = async ({data}) => {
       const refreshChanged = data.refresh !== refresh;
       ({speed, refresh, pauseAt} = data);
       if (running && speedChanged) nextTick = performance.now();
-      if (running && refreshChanged && refresh) waitingForFrame = 0;
+      if (running && refreshChanged) waitingForFrame = displayInFlight = 0;
       if (running) {
         clearTimeout(timer);
         timer = undefined;
@@ -205,6 +216,12 @@ self.onmessage = async ({data}) => {
         publish();
         break;
       case "painted":
+        if (data.frame === displayInFlight) {
+          displayInFlight = 0;
+          // If the display fell behind, send only the most recent state.
+          if (running && refresh && performance.now() - lastFrame >= refresh) publish();
+          break;
+        }
         if (data.frame !== waitingForFrame) return;
         waitingForFrame = 0;
         schedule(Math.max(0, nextTick - performance.now()));

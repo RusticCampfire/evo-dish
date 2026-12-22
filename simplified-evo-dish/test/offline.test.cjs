@@ -5,6 +5,12 @@ const vm = require("node:vm");
 const fs = require("node:fs");
 const path = require("node:path");
 const {Simulation} = require("../model.cjs");
+function unpack(values) {
+  assert.ok(values instanceof Float64Array);
+  return Array.from({length:values.length / 3}, (_,i) => ({
+    x:values[3*i], y:values[3*i+1], food:values[3*i+2],
+  }));
+}
 const {runReport} = require("../run.cjs");
 const {runEvolution} = require("../evo-test.cjs");
 const html = fs.readFileSync(path.join(__dirname,"../../Evo-Dish-Continuous.html"),"utf8");
@@ -34,7 +40,7 @@ test("bundled worker shares the CLI trajectory, supports edits, save, restore, r
   for(let i=0;i<5;i++){
     sim.step();await send("step");
     const f=last("frame");
-    assert.deepEqual(f.entities,sim.entities); assert.deepEqual(f.pellets,sim.pellets);
+    assert.deepEqual(f.entities,sim.entities); assert.deepEqual(unpack(f.pellets),sim.pellets);
     assert.equal(f.sample.foodStock,sim.foodStock);
   }
   await send("tune",{params:{foodSupply:28}});await send("save");
@@ -117,5 +123,53 @@ test("the offline viewer can seek while running and return live without modifyin
   await until(()=>frames.at(-1).reason==="checkpoint");
   for(let t=0;t<18;t++)control.step();
   assert.deepEqual(frames.at(-1).entities,control.entities);
-  assert.deepEqual(frames.at(-1).pellets,control.pellets);
+  assert.deepEqual(unpack(frames.at(-1).pellets),control.pellets);
+});
+
+test("timed views skip stale frames, transfer only display data and always deliver the final tick", async()=>{
+  const results=[], timers=new Map();
+  let time=0, serial=0;
+  const scope={crypto,TextEncoder,structuredClone,self:{},performance:{now:()=>time+=10},
+    setTimeout:fn=>{timers.set(++serial,fn);return serial;}, clearTimeout:id=>timers.delete(id),
+    postMessage(data, transfer) {
+      const received=structuredClone(data,{transfer});
+      if (data.type==="frame" || data.type==="past") {
+        assert.equal(transfer.length,1);
+        assert.equal(data.pellets.byteLength,0);
+        assert.equal(received.pellets.length,3*received.sample.pelletCount);
+      }
+      assert.notEqual(data.type,"error",data.message);
+      results.push(received);
+    }};
+  vm.runInNewContext(worker,scope);
+  const send=(type,body={})=>scope.self.onmessage({data:{type,...body}});
+  const frames=()=>results.filter(m=>m.type==="frame");
+  function runPump() {
+    assert.equal(timers.size,1);
+    const [key, fn]=timers.entries().next().value;
+    timers.delete(key);fn();
+  }
+  const seed="delayed-display", settings={params:{pelletsPerFood:10}};
+  const control=new Simulation({settings,seed});
+  await send("new",{seed,settings});
+  await send("timing",{speed:0,refresh:1,pauseAt:9});
+  await send("run");
+  for(let i=0;i<5;i++)runPump();
+  assert.deepEqual(frames().map(f=>f.sample.tick),[0,1]);
+  const first=frames().at(-1).frame;
+  await send("painted",{frame:first});
+  assert.deepEqual(frames().map(f=>f.sample.tick),[0,1,5]);
+  await send("painted",{frame:first}); // old acknowledgement cannot release a newer frame
+  for(let i=0;i<4;i++)runPump();
+  assert.deepEqual(frames().map(f=>f.sample.tick),[0,1,5,9]);
+  const end=frames().at(-1);
+  assert.equal(end.reason,"checkpoint");
+  assert.equal(end.running,false);
+  for(let i=0;i<9;i++)control.step();
+  assert.deepEqual(unpack(end.pellets),control.pellets);
+  await send("save");
+  assert.deepEqual(results.at(-1).saved.state,control.checkpoint());
+  await send("seek",{id:12,tick:0});
+  assert.equal(results.at(-1).type,"past");
+  assert.equal(timers.size,0);
 });

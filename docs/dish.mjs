@@ -1,3 +1,4 @@
+import {createPelletPainter, foodInReach} from "./dish-pellets.mjs?v=11";
 import {factorKeys} from "./simulation/factors.mjs?v=10";
 import {reproductionProfile} from "./reproduction-profile.mjs";
 import {mountEditor} from "./dish-settings.mjs?v=10";
@@ -17,6 +18,7 @@ const rate = byId("tps").querySelector("strong");
 const metric = byId("metric");
 const dish = byId("dish");
 const chart = byId("history");
+const paintPellets = createPelletPainter();
 const status = byId("status");
 const entitySelect = byId("entity-select");
 const saveRun = byId("save-run");
@@ -24,7 +26,7 @@ const loadRun = byId("load-run");
 const runFile = byId("run-file");
 const fileStatus = byId("file-status");
 const editor = mountEditor(tune);
-const worker = new Worker(new URL("./dish-worker.mjs?v=10", import.meta.url), {type: "module"});
+const worker = new Worker(new URL("./dish-worker.mjs?v=11", import.meta.url), {type: "module"});
 const whole = new Intl.NumberFormat();
 const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumSignificantDigits: 3});
 const compact = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 4});
@@ -286,14 +288,14 @@ function focusEntity(id) {
 
 function paint() {
   if (!snapshot) return;
-  const {sample, settings, seed, pellets} = snapshot;
+  const {sample, settings, seed} = snapshot;
   byId("tick").textContent = whole.format(sample.tick);
   byId("population").textContent = display(sample.population);
   byId("reproduction").textContent = display(sample.recentBirths) + " / " + display(sample.recentAttempts);
   byId("efficiency").textContent = display(sample.efficiency, percent);
   byId("mean-height").textContent = display(sample.meanMutationHeight, percent);
   byId("mean-width").textContent = display(sample.meanMutationWidth, compact);
-  byId("dish-size").textContent = "R " + settings.setup.radius + " · " + display(pellets.length) + " pellets";
+  byId("dish-size").textContent = "R " + settings.setup.radius + " · " + display(sample.pelletCount) + " pellets";
   byId("food-stock").textContent = display(sample.foodStock,compact);
   byId("birth-rate").textContent = display(sample.birthsPerTick,compact);
   const mode = inheritanceNames[settings.mutation.factorInheritance];
@@ -330,7 +332,10 @@ worker.addEventListener("message", ({data}) => {
       pending = false;
       setStatus();
       if (!reviewing()) paint();
-      if (data.wait) requestAnimationFrame(() => send("painted", {frame: data.frame}));
+      if (data.running) {
+        const frame = data.frame;
+        requestAnimationFrame(() => send("painted", {frame}));
+      }
       break;
     case "past":
       if (data.id !== seekId || !reviewing() || loading) break;
@@ -528,11 +533,11 @@ function surface(canvas) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  return {ctx, width, height};
+  return {ctx, width, height, ratio};
 }
 
 function drawDish() {
-  const {ctx,width,height}=surface(dish);
+  const {ctx,width,height,ratio}=surface(dish);
   const {settings,pellets,entities}=snapshot;
   const R=settings.setup.radius, z=Number(zoom.value);
   const selected=chosen();
@@ -552,13 +557,7 @@ function drawDish() {
   arc(cx,cy,boundary);ctx.fillStyle=bg;ctx.fill();ctx.clip();
   const nominal = 1 / settings.params.pelletsPerFood;
   if (byId("show-food").checked) {
-    ctx.fillStyle="#f2bc71";
-    for (const p of pellets) {
-      const px=X(p.x), py=Y(p.y);
-      if (px< -5||py< -5||px>width+5||py>height+5) continue;
-      const r=Math.min(4,Math.max(.7,1.35*Math.sqrt(p.food/nominal)*Math.sqrt(z)));
-      arc(px,py,r);ctx.fill();
-    }
+    paintPellets(ctx, pellets, nominal, z, cx, cy, scale, boundary, ratio);
   }
   const rings=byId("show-radii").checked;
   ctx.lineWidth=1;
@@ -590,8 +589,7 @@ function drawDish() {
     const e=selected,x=X(e.x),y=Y(e.y);
     ctx.strokeStyle="#8be3ff";ctx.lineWidth=2;arc(x,y,e.r*scale);ctx.stroke();
     ctx.fillStyle="#8be3ff";arc(x,y,4);ctx.fill();
-    let food=0;
-    for(const p of pellets) if((p.x-e.x)**2+(p.y-e.y)**2<=e.r**2) food+=p.food;
+    const food=foodInReach(pellets,e);
     tip.textContent="#" + e.id + "   ·   Mass " + display(e.mass,compact) + "   ·   Energy " +
       display(e.energy,compact) + "   ·   Food in reach " + display(food,compact);
   } else {
