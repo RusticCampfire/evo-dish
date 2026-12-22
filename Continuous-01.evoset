@@ -17,7 +17,7 @@
     },
     "params": {
       "foodSupply": 122,
-      "pelletsPerFood": 2,
+      "pelletsPerFood": 10,
       "leap": 0.5,
       "energyPerFood": 1,
       "foodPerMass": 1,

@@ -47,7 +47,8 @@ test("persistence charges the mass bill plus one connection even at zero weight"
   assert.equal(first.foodConsumed, 0);
   assert.deepEqual(dish.entities, [survivor]);
   assert.equal(survivor.energy, 0);
-  assert.equal(dish.foodStock, 10);
+  assert.equal(dish.pellets.length, 100);
+  close(dish.foodStock, 10);
   const second = dish.step();
   assert.equal(second.persistenceDeaths, 0);
   close(second.foodConsumed, 10);
@@ -90,7 +91,8 @@ test("successful division splits the post-fee stores and excludes both products 
   assert.deepEqual([child.x, child.y], [parent.x, parent.y]);
   assert.deepEqual([parent.mass, child.mass], [6.75, 2.25]);
   assert.deepEqual([parent.energy, child.energy], [6, 2]);
-  assert.equal(dish.foodStock, 1);
+  assert.equal(dish.pellets.length, 10);
+  close(dish.foodStock, 1);
   const second = dish.step();
   assert.equal(second.reproductionAttempts, 2);
   close(second.foodConsumed, 1);

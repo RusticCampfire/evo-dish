@@ -250,7 +250,6 @@ dd { margin: 4px 0 0; font: 1.14rem var(--mono); overflow-wrap: anywhere; }
 #editor-fields:disabled :is(input, select) {opacity:1; color:var(--text); cursor:default;}
 #editor-fields:disabled button {opacity:.45;cursor:default;}
 #review-note {color:var(--food); padding:8px 16px 0;}
-.portion {color:var(--food);font-size:.75rem;line-height:1.45;font-variant-numeric:tabular-nums;}
 .timeline {
   display:flex;align-items:center;gap:12px;padding:7px 12px;
   border-top:1px solid var(--line);font-size:.78rem;color:var(--muted);

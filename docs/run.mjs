@@ -1,6 +1,6 @@
 import {initialFactors} from "./simulation/factors.mjs?v=10";
-import {Simulation, VERSION, counters} from "./simulation/model.mjs?v=10";
-import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=10";
+import {Simulation, VERSION, counters} from "./simulation/model.mjs?v=12";
+import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=12";
 
 
 const HISTORY_INTERVAL = 10;

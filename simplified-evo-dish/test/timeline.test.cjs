@@ -10,7 +10,7 @@ const {join} = require("node:path");
 
 const small = {
   setup: {radius: 2, founders: 8},
-  params: {foodSupply: 4, suddenDeath: 0.003},
+  params: {foodSupply: 4, pelletsPerFood: 2, suddenDeath: 0.003},
   mutation: {factorInheritance: "retention"},
 };
 const json = value => JSON.parse(JSON.stringify(value));
@@ -36,7 +36,9 @@ test("fresh playback defaults and pellet size are independent of supply", () => 
   const html = readFileSync(join(__dirname,"../../docs/index.html"),"utf8");
   assert.match(html, /value="0" selected>Max/);
   assert.match(html, /value="500" selected>0.5 s/);
-  assert.equal(settingsFor().params.pelletsPerFood, 2);
+  assert.equal(settingsFor().params.pelletsPerFood, 10);
+  assert.equal(settingsFromFile({schemaVersion:7,params:{}}).params.pelletsPerFood, 2);
+  assert.equal(settingsFromFile({schemaVersion:8,params:{pelletsPerFood:2}}).params.pelletsPerFood, 2);
   assert.ok(!Object.hasOwn(settingsFor().params,"pelletCount"));
   for (const bad of [0,-1,Infinity,NaN,"2",Number.MIN_VALUE]) {
     assert.throws(()=>settingsFor({params:{pelletsPerFood:bad}}));

@@ -1,6 +1,6 @@
 import {initialFactors, inheritFactors, factorMedians} from "./factors.mjs?v=10";
 import {Random, chooseActivity, fits} from "./numerics.mjs";
-import {settingsFor} from "./settings.mjs?v=10";
+import {settingsFor} from "./settings.mjs?v=12";
 import {reproduce} from "./mutation.mjs?v=10";
 
 import {reach, uniformPoint, displace, depositFood, feed} from "./space.mjs?v=10";

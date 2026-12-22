@@ -37,7 +37,7 @@ The editable starting values below are provisional. The mean supply of 122 F per
 | Common body density | 1 |
 | Passive stirring distance per survivor per tick | 0.5 |
 | Food supply per tick | 122 F |
-| Pellets per food unit | 2 (0.5 F per pellet) |
+| Pellets per food unit | 10 (0.1 F per pellet) |
 | Founders | 30 |
 | Initial food | 0 F |
 

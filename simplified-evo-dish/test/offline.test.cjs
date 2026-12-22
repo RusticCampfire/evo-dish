@@ -19,6 +19,8 @@ const worker = JSON.parse(main.split("new Blob([")[1].split('], {type:"text/java
 test("offline scripts are self-contained and statically referenced controls exist",()=>{
   new vm.Script(main);new vm.Script(worker);
   assert.doesNotMatch(html,/<script[^>]+src=|<link rel="stylesheet"/);
+  assert.match(html, /<link id="favicon" rel="icon" type="image\/png" sizes="64x64">/);
+  assert.doesNotMatch(html, /F per pellet|describeFood/);
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(ids).size,ids.length);
   for (const [,id] of main.matchAll(/byId\("([^"]+)"\)/g)) assert.ok(ids.includes(id),"missing "+id);
@@ -36,6 +38,7 @@ test("bundled worker shares the CLI trajectory, supports edits, save, restore, r
   const last=kind=>messages.findLast(m=>m.type===kind);
   const seed="offline-check",sim=new Simulation({seed});
   await send("new",{seed});
+  assert.equal(last("frame").settings.params.pelletsPerFood,10);
   assert.deepEqual(last("frame").entities,sim.entities);
   for(let i=0;i<5;i++){
     sim.step();await send("step");

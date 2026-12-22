@@ -1,8 +1,9 @@
+import {mountFavicon} from "./dish-favicon.mjs?v=12";
 import {createPelletPainter, foodInReach} from "./dish-pellets.mjs?v=11";
 import {factorKeys} from "./simulation/factors.mjs?v=10";
 import {reproductionProfile} from "./reproduction-profile.mjs";
-import {mountEditor} from "./dish-settings.mjs?v=10";
-import {VERSION} from "./simulation/model.mjs?v=10";
+import {mountEditor} from "./dish-settings.mjs?v=12";
+import {VERSION} from "./simulation/model.mjs?v=12";
 
 const byId = id => document.getElementById(id);
 const play = byId("play");
@@ -20,13 +21,14 @@ const dish = byId("dish");
 const chart = byId("history");
 const paintPellets = createPelletPainter();
 const status = byId("status");
+const setFaviconRunning = mountFavicon(byId("favicon"));
 const entitySelect = byId("entity-select");
 const saveRun = byId("save-run");
 const loadRun = byId("load-run");
 const runFile = byId("run-file");
 const fileStatus = byId("file-status");
 const editor = mountEditor(tune);
-const worker = new Worker(new URL("./dish-worker.mjs?v=11", import.meta.url), {type: "module"});
+const worker = new Worker(new URL("./dish-worker.mjs?v=12", import.meta.url), {type: "module"});
 const whole = new Intl.NumberFormat();
 const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumSignificantDigits: 3});
 const compact = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 4});
@@ -152,6 +154,7 @@ function setStatus() {
     checkpoint: "Paused at tick " + whole.format(live?.sample.tick ?? 0), error: "Simulation error",
   };
   if (status.dataset.state !== state || status.textContent !== labels[state]) {
+    setFaviconRunning(state === "running");
     status.dataset.state = state;
     status.textContent = labels[state];
   }

@@ -1,5 +1,5 @@
 import {factorKeys} from "./factors.mjs?v=10";
-import defaults from "./defaults.json?v=10" with {type: "json"};
+import defaults from "./defaults.json?v=12" with {type: "json"};
 
 const SCHEMA_VERSION = defaults.schemaVersion;
 function record(value, label) {
@@ -21,7 +21,8 @@ function count(x) { return Number.isSafeInteger(x) && x >= 0; }
 // An old pellet count only described incoming food at its former supply.
 // With zero supply, use the reference supply to recover a finite density.
 function upgradeParams(params) {
-  const {pelletCount = defaults.params.foodSupply * defaults.params.pelletsPerFood, ...rest} = record(params, "v7 parameters");
+  // A v7 file with an omitted count used 244 pellets per tick.
+  const {pelletCount = 244, ...rest} = record(params, "v7 parameters");
   if (Object.hasOwn(rest, "pelletsPerFood") || !count(pelletCount) || pelletCount < 1)
     throw new TypeError("Invalid v7 pellet count.");
   return {...rest, pelletsPerFood: pelletCount / (rest.foodSupply || defaults.params.foodSupply)};

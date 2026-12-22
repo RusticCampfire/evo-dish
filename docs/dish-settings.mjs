@@ -1,6 +1,5 @@
 import {factorKeys} from "./simulation/factors.mjs?v=10";
-import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=10";
-import {pelletCountFor} from "./simulation/space.mjs?v=10";
+import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=12";
 
 const STORAGE_KEY = "evo-dish.continuous-presets.v1";
 const GROUPS = [
@@ -84,22 +83,6 @@ function explainFactors() {
   byId("factor-note").textContent = notes[mode];
 }
 
-const portion = document.createElement("output");
-portion.className = "portion";
-portion.setAttribute("for", "foodSupply pelletsPerFood");
-const foodNumber = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 5});
-function describeFood() {
-  const density = fields.params.get("pelletsPerFood").valueAsNumber;
-  const supply = fields.params.get("foodSupply").valueAsNumber;
-  const valid = density > 0 && Number.isFinite(1 / density) && supply >= 0;
-  const count = pelletCountFor(supply, density);
-  const partial = count - supply * density > 4 * Number.EPSILON * count;
-  portion.textContent = !valid ? "Use a positive pellet density and a nonnegative supply." :
-    !Number.isSafeInteger(count) || count > 0xffffffff ? "Too many pellets." :
-    foodNumber.format(1 / density) + " F per pellet · " + count.toLocaleString() + " per tick" +
-    (partial ? " (one partial)" : "");
-}
-
 function mountGroups(onLiveEdit) {
   for (const key of ["factorInheritance", ...factorKeys]) {
     const input = byId(key);
@@ -139,10 +122,7 @@ function mountGroups(onLiveEdit) {
       row.append(input);
       container.append(row);
       fields[section].set(key, input);
-      if (key === "pelletsPerFood") {
-        input.setAttribute("aria-label", "Pellets per food unit");
-        container.append(portion);
-      }
+      if (key === "pelletsPerFood") input.setAttribute("aria-label", "Pellets per food unit");
     }
     if (section === "mutation") {
       const row = document.createElement("label");
@@ -172,7 +152,6 @@ function mountGroups(onLiveEdit) {
   groups.addEventListener("input", ({target}) => {
     selectPreset("");
     if (!liveField(target)) return;
-    if (target.id === "foodSupply" || target.id === "pelletsPerFood") describeFood();
     cancelEdit(target);
     if (target.validity.valid) liveTimers.set(target, setTimeout(() => commit(target), 350));
   });
@@ -198,7 +177,6 @@ function writeFields(settings) {
     for (const [key, input] of entries) input.value = settings[section][key];
   }
   explainFactors();
-  describeFood();
 }
 
 function readField(input) {
@@ -343,7 +321,6 @@ export function mountEditor(onLiveEdit) {
         byId("review-note").hidden = true;
         notes.hidden = false;
         explainFactors();
-        describeFood();
       }
     },
     note, readSettings, readLiveSettings, cancelScheduled,
