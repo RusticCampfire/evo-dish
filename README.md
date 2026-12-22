@@ -1,24 +1,46 @@
-# Evo Dish
+# Evo Dish · Continuous space
 
-Evo Dish simulates entities feeding, growing and reproducing in a stirred hex dish. Each entity adapts its own copying-error probability and mutation step width as it attempts division.
+**[Run Evo Dish v0.8.0](https://rusticcampfire.github.io/petri-dish/)** · [Model](SPECIFICATION.md) · [Command line](simplified-evo-dish/README.md) · [Previous hex simulator](https://rusticcampfire.github.io/petri-dish/hex/)
 
-**[Run the interactive simulator](https://rusticcampfire.github.io/petri-dish/)**
+Watch entities compete for food, grow and reproduce in a circular dish. Click an entity to follow it and see how its feeding area changes with mass. All simulation work runs locally in your browser.
 
-- [Executable model specification](SPECIFICATION.md)
-- [Command-line engine and replay instructions](simplified-evo-dish/README.md)
-- [Archived December hex control](https://github.com/RusticCampfire/petri-dish/tree/37ab63c32ea35de3fc48615f3578640a631f590c)
+For offline use, [download the standalone file](https://github.com/RusticCampfire/petri-dish/raw/refs/heads/main/Evo-Dish-Continuous.html) and open it in a modern browser. Press **Run** to start or **Step** to advance one tick.
 
-## Browser controls
+This version uses settings schema 7 and a separate browser preset store. For earlier hex runs, use the [v0.6.0 simulator](https://rusticcampfire.github.io/petri-dish/hex/) and its [archived source](https://github.com/RusticCampfire/petri-dish/tree/f1e5db89d75e72886d28a57d5f065f7477f5089f). The [two-regime control](https://github.com/RusticCampfire/petri-dish/tree/37ab63c32ea35de3fc48615f3578640a631f590c) also remains available.
 
-The Web Worker advances the simulation independently of the display. Target speed, including Max, controls how quickly it tries to advance. Display refresh controls how often the map, readings and chart update. Actual TPS counts completed ticks over elapsed time. Every tick mode waits for the display before advancing again. Set a future pause tick to stop on that tick.
+## Observe the dish
 
-Edits to environment, metabolism, growth and reproduction take effect at a tick boundary. Use **Apply all live values** to apply those fields from a loaded preset to the current run. Founder and inheritance inputs apply when starting a new run. Settings files contain model parameters. A saved run also records the seed, completed tick and live parameter changes, so opening it replays that run with this engine version. Long runs take time to replay.
+- Amber points are food pellets. Green dots are entity centers. Green circles show feeding areas at the current mass. Only the center has to remain inside the dish.
+- Click an entity to inspect its energy, mass, ancestry and genes. Click again to cycle through overlaps. Use the arrow keys with the map focused to change the selected ID. Zoom follows the selected entity. **Fit dish** or Escape resets the view.
+- Food in reach includes newly recycled material at the end of the tick. Several entities can reach the same pellet. The operator can inspect these quantities. The entities still use stored energy alone to decide whether to attempt division.
+- Compare births per tick and the fraction of attempts that succeed using the history selector. Both use the last 100 ticks, or all ticks available for a younger run.
+- Live environment edits take effect between ticks. Geometry, founder settings and inheritance apply on **Start new run**. **Reset run** starts from the active settings and seed. **Download settings** exports the active configuration.
+- Under **Playback and run files**, set a future pause tick, then **Save run**. Open the saved file with **Load run** to continue from that exact state. To compare two interventions, save once and reload that file before each branch. The checkpoint includes the current positions, all remaining pellets, inherited state, random streams, run history, recent observation window, seed and parameter changes.
 
-## Headless engine
+## Continuous 01
 
-The browser and headless simulation share the v0.6.0 engine. From the repository root, with Node.js 22.12 or newer:
+The editable starting values below are provisional. The mean supply of 122 F per tick matches the total for 61 former hexes at 2 F each. Local food availability, competition and variability have changed. The new ecology still needs calibration.
+
+| Quantity | Starting value |
+|---|---:|
+| Dish radius | 10 |
+| Common body density | 1 |
+| Passive stirring distance per survivor per tick | 0.5 |
+| Food supply per tick | 122 F |
+| New pellets per tick at positive supply | 244 |
+| Founders | 30 |
+| Initial food | 0 F |
+
+**Continuous-01.evoset** records the full configuration. Growth, reproduction and adaptive copying follow the v0.7.0 baseline. All four response factors are 1.1. The minimum error probability is 0.001 and the minimum relative half-width is 0.3. The parent copies before tightening the daughter’s mutation rectangle. There is no evolved locomotion or sensory input in this version.
+
+## Source and verification
+
+Use Node.js 22.12 or newer from this folder. No third-party packages are required. The browser worker and command-line runner use the same source in **docs/simulation**. The build script creates the standalone file from **docs**.
 
 ```sh
+node build-offline.cjs
 node --test simplified-evo-dish/test/*.test.cjs
-node simplified-evo-dish/run.cjs --ticks 2000 --seed evo-dish-01
+node simplified-evo-dish/run.cjs --config Continuous-01.evoset --ticks 100 --seed evo-dish-01
 ```
+
+See the [command-line guide](simplified-evo-dish/README.md) for seed comparisons, traces and calibration.

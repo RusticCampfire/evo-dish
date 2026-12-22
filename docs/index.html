@@ -4,18 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111916">
-  <title>Evo Dish</title>
-  <link rel="stylesheet" href="./dish.css?v=4">
-  <script type="module" src="./dish.mjs?v=7"></script>
+  <title>Evo Dish · Continuous space</title>
+  <link rel="stylesheet" href="./dish.css?v=9">
+  <script type="module" src="./dish.mjs?v=9"></script>
 </head>
 <body>
   <header class="site-header">
     <h1 class="page-identity">
       <a class="brand" href="./">Evo Dish</a>
-      <span class="mode-title">Adaptive mutation</span>
+      <span class="mode-title">Continuous space</span>
     </h1>
     <nav aria-label="Project">
-      <a href="https://github.com/RusticCampfire/petri-dish/blob/main/SPECIFICATION.md">Model</a>
+      <a href="./hex/">Hex v0.6</a>
       <a href="https://github.com/RusticCampfire/petri-dish">Source ↗</a>
     </nav>
   </header>
@@ -36,19 +36,19 @@
             <select id="speed">
               <option value="1">1 tick/s</option>
               <option value="5">5 ticks/s</option>
-              <option value="10">10 ticks/s</option>
+              <option value="10" selected>10 ticks/s</option>
               <option value="25">25 ticks/s</option>
               <option value="60">60 ticks/s</option>
               <option value="240">240 ticks/s</option>
               <option value="960">960 ticks/s</option>
-              <option value="0" selected>Max</option>
+              <option value="0">Max</option>
             </select>
           </label>
           <label class="speed" for="refresh">Display refresh
             <select id="refresh">
               <option value="0">Every tick</option>
-              <option value="100">0.1 s</option>
-              <option value="500" selected>0.5 s</option>
+              <option value="100" selected>0.1 s</option>
+              <option value="500">0.5 s</option>
               <option value="1000">1 s</option>
               <option value="2000">2 s</option>
               <option value="5000">5 s</option>
@@ -60,16 +60,27 @@
       <div class="lab-column">
         <section class="panel dish" aria-labelledby="dish-heading">
           <header class="panel-heading">
-            <h2 id="dish-heading">Hex dish <span id="dish-size" class="version"></span></h2>
-            <div class="legend"><span>Food stock</span><span>Entities</span></div>
+            <h2 id="dish-heading">Dish <span id="dish-size" class="version"></span></h2>
+            <div class="legend"><span>Pellets</span><span>Entities</span></div>
           </header>
-          <canvas id="dish" tabindex="0" aria-label="Hex dish. Click a hex or use the arrow keys to inspect it."></canvas>
+          <canvas id="dish" tabindex="0" aria-label="Continuous dish. Click an entity to follow it. Arrow keys select adjacent IDs. Escape clears the selection."></canvas>
+          <div class="map-bar">
+            <label><input id="show-radii" type="checkbox" checked> Feeding areas</label>
+            <label><input id="show-food" type="checkbox" checked> Pellets</label>
+            <label for="zoom">Zoom
+              <select id="zoom"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+            </label>
+            <button type="button" id="fit" title="Clear selection and reset zoom">Fit dish</button>
+          </div>
+          <div id="map-tip" role="status">Select an entity to follow it.</div>
         </section>
         <section class="panel history" aria-labelledby="history-heading">
           <header class="panel-heading">
             <h2 id="history-heading">Run history</h2>
             <select id="metric" aria-label="History metric">
               <option value="population">Population</option>
+              <option value="birthsPerTick">Births / tick (last 100 ticks)</option>
+              <option value="pelletCount">Pellets remaining</option>
               <option value="biomass">Biomass</option>
               <option value="foodStock">Food stock</option>
               <option value="meanMass">Mean body mass</option>
@@ -80,6 +91,12 @@
               <option value="sigmoid" selected>Reproduction sigmoid</option>
               <option value="meanMutationHeight">Mean error chance</option>
               <option value="meanMutationWidth">Mean step width</option>
+              <optgroup label="Median response factor">
+                <option value="widenHeight">Widen height</option>
+                <option value="widenWidth">Widen width</option>
+                <option value="tightenHeight">Tighten height</option>
+                <option value="tightenWidth">Tighten width</option>
+              </optgroup>
             </select>
           </header>
           <canvas id="history" role="img" aria-label="Selected simulation chart"></canvas>
@@ -92,11 +109,30 @@
           <dl class="stats">
             <div><dt>Tick</dt><dd id="tick">—</dd></div>
             <div><dt>Population</dt><dd id="population">—</dd></div>
-            <div><dt>Births / attempts (last 100 ticks)</dt><dd id="reproduction">—</dd></div>
-            <div><dt>Success rate (last 100 ticks)</dt><dd id="efficiency">—</dd></div>
-            <div><dt>Mean error chance</dt><dd id="height">—</dd></div>
-            <div><dt>Mean step width</dt><dd id="width">—</dd></div>
+            <div><dt>Births / attempts</dt><dd id="reproduction">—</dd></div>
+            <div><dt>Success rate</dt><dd id="efficiency">—</dd></div>
+            <div><dt>Food stock</dt><dd id="food-stock">—</dd></div>
+            <div><dt>Births / tick</dt><dd id="birth-rate" title="Last 100 ticks">—</dd></div>
+            <div><dt>Mean error chance</dt><dd id="mean-height">—</dd></div>
+            <div><dt>Mean step width</dt><dd id="mean-width">—</dd></div>
           </dl>
+          <p class="form-note window">Births, attempts and success use the last 100 ticks.</p>
+          <p id="factor-warning" class="form-note error" hidden></p>
+          <details class="dish-details" id="inspector">
+            <summary>Entity <span id="entity-address" class="version"></span></summary>
+            <div class="inspection">
+              <p id="position-reading">Select an entity in the dish.</p>
+              <label for="entity-select">Follow by ID
+                <select id="entity-select" disabled></select>
+              </label>
+              <dl class="observations" id="entity-reading"></dl>
+            </div>
+          </details>
+          <details class="dish-details">
+            <summary>Response factors</summary>
+            <p id="factor-mode" class="form-note"></p>
+            <dl class="observations inset" id="factor-readings"></dl>
+          </details>
           <details class="dish-details">
             <summary>Population, activities and resources</summary>
             <dl class="observations inset" id="run-readings"></dl>
@@ -111,16 +147,7 @@
               <p id="file-status" class="form-note" role="status"></p>
             </div>
           </details>
-          <details class="dish-details" id="inspector">
-            <summary>Hex inspector <span id="hex-address" class="version"></span></summary>
-            <div class="inspection">
-              <p id="hex-reading">Select a hex in the dish.</p>
-              <label for="entity-select">Entity
-                <select id="entity-select" disabled></select>
-              </label>
-              <dl class="observations" id="entity-reading"></dl>
-            </div>
-          </details>
+
         </section>
       </aside>
       <aside class="sidebar" aria-label="Model settings">
@@ -130,16 +157,44 @@
             <label for="preset">Preset</label>
             <select id="preset">
               <option value="">Custom</option>
-              <option value="default" selected>Default</option>
-              <option value="scarce">Scarce food, high deviation</option>
+              <option value="default" selected>Continuous 01</option>
+              <option value="still">No stirring</option>
             </select>
             <label for="seed">Seed</label>
             <input id="seed" name="seed" value="evo-dish-01" required spellcheck="false">
-            <p class="form-note">Live fields update as you edit. Founder and inheritance settings apply to new runs.</p>
-            <div id="parameter-groups"></div>
-            <div class="form-actions">
+            <p class="form-note">Live fields update as you edit. Start a new run to change the geometry or founders.</p>
+            <div class="form-actions run-actions">
+              <button class="primary" type="submit" id="start" disabled>Start new run</button>
               <button type="button" id="apply" disabled>Apply all live values</button>
-              <button type="submit" id="start" disabled>Start new run</button>
+            </div>
+            <p class="form-note" id="settings-note" role="status"></p>
+            <div id="parameter-groups">
+              <details id="factor-editor">
+                <summary>Response factors</summary>
+                <div class="factor-controls">
+                  <label for="factorInheritance">How factors change</label>
+                  <select id="factorInheritance" name="mutation.factorInheritance">
+                    <option value="fixed">Fixed</option>
+                    <option value="relative">Inherited · relative</option>
+                    <option value="retention">Inherited · retention</option>
+                    <option value="log">Inherited · logarithmic</option>
+                  </select>
+                  <table aria-label="Initial response factors">
+                    <thead><tr><th></th><th scope="col">Height</th><th scope="col">Width</th></tr></thead>
+                    <tbody>
+                      <tr><th scope="row">Widen ×</th>
+                        <td><input aria-label="Widen height" id="widenHeight" type="number" step="any" min="1" required></td>
+                        <td><input aria-label="Widen width" id="widenWidth" type="number" step="any" min="1" required></td>
+                      </tr>
+                      <tr><th scope="row">Tighten ÷</th>
+                        <td><input aria-label="Tighten height" id="tightenHeight" type="number" step="any" min="1" required></td>
+                        <td><input aria-label="Tighten width" id="tightenWidth" type="number" step="any" min="1" required></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p class="form-note" id="factor-note"></p>
+                </div>
+              </details>
             </div>
             <div class="form-actions file-actions">
               <button type="button" id="import-settings">Load settings</button>
@@ -148,7 +203,6 @@
               <button type="button" id="remove-preset" hidden>Delete preset</button>
               <input type="file" id="settings-file" accept=".json,.evoset,application/json" hidden>
             </div>
-            <p class="form-note" id="settings-note" role="status"></p>
             <p class="active-run" id="active-run"></p>
           </form>
         </section>

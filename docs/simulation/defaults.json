@@ -1,7 +1,8 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 7,
   "setup": {
-    "radius": 4,
+    "radius": 10,
+    "density": 1,
     "founders": 30,
     "initialMass": 10,
     "initialEnergy": 40,
@@ -11,9 +12,9 @@
     "weightRange": 5
   },
   "params": {
-    "foodMean": 2,
-    "foodSD": 1.5,
-    "intake": 0.35,
+    "foodSupply": 122,
+    "pelletCount": 244,
+    "leap": 0.5,
     "energyPerFood": 1,
     "foodPerMass": 1,
     "energyCapacity": 8,
@@ -21,7 +22,6 @@
     "connectionCost": 0.01,
     "failedAttemptFraction": 0.01,
     "growthProbability": 0.15,
-    "stirringProbability": 0.1,
     "growthFraction": 0.1,
     "growthSpread": 0.2,
     "reproductionCost": 2,
@@ -34,7 +34,11 @@
     "width": 2,
     "minHeight": 0.001,
     "minWidth": 0.3,
-    "factor": 1.1,
+    "factorInheritance": "fixed",
+    "widenHeight": 1.1,
+    "widenWidth": 1.1,
+    "tightenHeight": 1.1,
+    "tightenWidth": 1.1,
     "tightening": "daughter-only"
   }
 }

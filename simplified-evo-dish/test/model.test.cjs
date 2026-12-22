@@ -3,7 +3,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {Simulation} = require("../model.cjs");
-const {circumference, chooseActivity} = require("../../docs/simulation/numerics.mjs");
+const {reach} = require("../../docs/simulation/space.mjs");
+const {chooseActivity} = require("../../docs/simulation/numerics.mjs");
 const {settingsFor} = require("../settings.cjs");
 const {runReport} = require("../run.cjs");
 
@@ -12,8 +13,8 @@ function fixture(params = {}, setup = {}, seed = "fixture") {
   return new Simulation({seed, settings: {
     setup: {radius: 1, founders: 1, initialMass: 10, initialEnergy: 0,
       biasLow: -1000, biasHigh: -1000, weightRange: 0, ...setup},
-    params: {foodMean: 0, foodSD: 0, suddenDeath: 0, persistence: 0, connectionCost: 0,
-      growthProbability: 0, stirringProbability: 0, ...physical},
+    params: {foodSupply: 0, suddenDeath: 0, persistence: 0, connectionCost: 0,
+      growthProbability: 0, leap: 0, ...physical},
     mutation: {height: 0.55, width: 2, tightening},
   }});
 }
@@ -22,128 +23,23 @@ function close(actual, expected) {
   assert.ok(Math.abs(actual - expected) < 1e-10 * Math.max(1, Math.abs(expected)), actual + " vs " + expected);
 }
 
-test("default growth and stirring probabilities match the productivity baseline", () => {
-  const {params} = settingsFor();
-  assert.equal(params.growthProbability, 0.15);
-  assert.equal(params.stirringProbability, 0.10);
-});
-
-test("founders occupy distinct hexes and carry exactly the two numeric genes", () => {
-  const dish = fixture({energyCapacity: 1}, {founders: 7, initialEnergy: 100});
-  assert.equal(new Set(dish.entities.map(e => e.cell)).size, 7);
-  assert.deepEqual(dish.cells.map(c => c.neighbors.length).sort(), [3, 3, 3, 3, 3, 3, 6]);
-  for (const entity of dish.entities) {
-    assert.deepEqual(entity.genes, {b: -1000, wE: 0});
-    assert.equal(entity.energy, 10);
-    assert.equal(dish.minMass, 0.1);
-    assert.deepEqual(entity.mutation, {height: 0.55, width: 2});
-  }
-});
-
-test("stirring stirs one valid hex for free and feeds at the destination", () => {
-  const dish = fixture({stirringProbability: 1, intake: 10});
-  const adult = dish.entities[0];
-  const origin = adult.cell;
-  for (const index of dish.cells[origin].neighbors) dish.cells[index].food = 2;
-  const result = dish.step();
-  assert.ok(dish.cells[origin].neighbors.includes(adult.cell));
-  assert.equal(result.stirs, 1);
-  close(adult.energy, 2);
-  close(result.foodConsumed, 2);
-  const singleHex = fixture({stirringProbability: 1}, {radius: 0});
-  assert.equal(singleHex.step().stirs, 0);
-});
-
-test("simultaneous feeding shares by surface and reallocates food at a storage limit", () => {
-  for (const reverse of [false, true]) {
-    const dish = fixture({intake: 10, energyCapacity: 10}, {founders: 2});
-    const [small, large] = dish.entities;
-    small.cell = large.cell = 0;
-    small.mass = 1; small.surface = circumference(1);
-    large.mass = 4; large.surface = circumference(4);
-    if (reverse) dish.entities.reverse();
-    dish.cells[0].food = 6;
-    const first = dish.step();
-    close(small.energy, 2);
-    close(large.energy, 4);
-    close(dish.cells[0].food, 0);
-    close(first.foodConsumed + dish.cells[0].food, 6);
-    assert.ok(first.foodConsumed <= 6 + 1e-10);
-
-    small.energy = 9;
-    large.energy = 0;
-    dish.cells[0].food = 10;
-    const second = dish.step();
-    close(small.energy, 10);
-    close(large.energy, 9);
-    close(dish.cells[0].food, 0);
-    close(second.foodConsumed + dish.cells[0].food, 10);
-    assert.ok(small.energy <= 10 + 1e-10 && large.energy <= 40 + 1e-10);
-    assert.ok(second.foodConsumed <= 10 + 1e-10);
-  }
-});
-
-test("direct scarce-food allocation excludes zero demand and preserves proportional sharing", () => {
-  for (const reverse of [false, true]) {
-    const dish = fixture({intake: 10, energyCapacity: 10}, {founders: 3});
-    const [small, large, full] = dish.entities;
-    small.mass = 1; large.mass = 4; full.mass = 9;
-    for (const entity of dish.entities) {
-      entity.surface = circumference(entity.mass);
-      entity.cell = 0;
-    }
-    full.energy = 90;
-    if (reverse) dish.entities.reverse();
-    dish.cells[0].food = 5;
-    const row = dish.step();
-    close(small.energy, 5 / 3);
-    close(large.energy, 10 / 3);
-    close(full.energy, 90);
-    close(row.foodConsumed, 5);
-    close(dish.cells[0].food, 0);
-  }
-});
-
-test("water-filling redistributes through successive storage saturations", () => {
-  for (const reverse of [false, true]) {
-    const dish = fixture({intake: 10, energyCapacity: 10}, {founders: 3});
-    const [first, second, last] = dish.entities;
-    for (const entity of dish.entities) {
-      entity.mass = 1;
-      entity.surface = circumference(1);
-      entity.cell = 0;
-    }
-    first.energy = 9;
-    second.energy = 7;
-    last.energy = 0;
-    if (reverse) dish.entities.reverse();
-    dish.cells[0].food = 7.5;
-    const row = dish.step();
-    close(first.energy, 10);
-    close(second.energy, 10);
-    close(last.energy, 3.5);
-    close(row.foodConsumed, 7.5);
-    close(dish.cells[0].food, 0);
-  }
-});
-
 test("sudden death precedes stirring and the environment continues after extinction", () => {
-  const dish = fixture({suddenDeath: 1, stirringProbability: 1, foodMean: 3, foodPerMass: 2}, {radius: 0});
+  const dish = fixture({suddenDeath: 1, leap: 1, foodSupply: 3, pelletCount: 3, foodPerMass: 2}, {radius: 1});
   const first = dish.step();
   assert.equal(first.suddenDeaths, 1);
   assert.equal(first.stirs, 0);
   assert.equal(first.foodConsumed, 0);
   assert.equal(first.reproductionAttempts, 0);
   assert.equal(first.foodRecycled, 20);
-  assert.equal(dish.cells[0].food, 23);
+  assert.equal(dish.foodStock, 23);
   assert.equal(dish.step().population, 0);
-  assert.equal(dish.cells[0].food, 26);
+  assert.equal(dish.foodStock, 26);
 });
 
 test("persistence charges the mass bill plus one connection even at zero weight", () => {
-  const dish = fixture({persistence: 0.1, connectionCost: 0.25, intake: 10}, {founders: 2});
+  const dish = fixture({persistence: 0.1, connectionCost: 0.25}, {founders: 2});
   const [dying, survivor] = dish.entities;
-  dying.cell = survivor.cell = 0;
+  dying.x = survivor.x = dying.y = survivor.y = 0;
   dying.energy = 1.24;
   survivor.energy = 1.25;
   const first = dish.step();
@@ -151,7 +47,7 @@ test("persistence charges the mass bill plus one connection even at zero weight"
   assert.equal(first.foodConsumed, 0);
   assert.deepEqual(dish.entities, [survivor]);
   assert.equal(survivor.energy, 0);
-  assert.equal(dish.cells[0].food, 10);
+  assert.equal(dish.foodStock, 10);
   const second = dish.step();
   assert.equal(second.persistenceDeaths, 0);
   close(second.foodConsumed, 10);
@@ -180,7 +76,7 @@ test("the reproduction sigmoid reads raw energy after persistence", () => {
 });
 
 test("successful division splits the post-fee stores and excludes both products from growth", () => {
-  const dish = fixture({growthProbability: 1, offspringShare: 0.25}, {initialEnergy: 10, biasLow: 1000, biasHigh: 1000});
+  const dish = fixture({growthProbability: 1, offspringShare: 0.25}, {radius: 0.4, initialEnergy: 10, biasLow: 1000, biasHigh: 1000});
   dish.entities[0].mutation.width = 0.2;
   const first = dish.step();
   assert.equal(first.reproductionAttempts, 1);
@@ -191,10 +87,10 @@ test("successful division splits the post-fee stores and excludes both products 
   const [parent, child] = dish.entities;
   assert.equal(child.parentId, parent.id);
   assert.equal(child.generation, 1);
-  assert.equal(child.cell, parent.cell);
+  assert.deepEqual([child.x, child.y], [parent.x, parent.y]);
   assert.deepEqual([parent.mass, child.mass], [6.75, 2.25]);
   assert.deepEqual([parent.energy, child.energy], [6, 2]);
-  assert.equal(dish.cells[parent.cell].food, 1);
+  assert.equal(dish.foodStock, 1);
   const second = dish.step();
   assert.equal(second.reproductionAttempts, 2);
   close(second.foodConsumed, 1);
@@ -205,7 +101,7 @@ test("a minimum-mass failure pays its fee, then the same adult can grow", () => 
     {initialEnergy: 1.3, biasLow: 1000, biasHigh: 1000});
   const adult = dish.entities[0];
   adult.mass = 0.2;
-  adult.surface = circumference(adult.mass);
+  adult.r = reach(adult.mass, dish.settings.setup.density);
   const row = dish.step();
   assert.deepEqual([row.reproductionAttempts, row.births, row.growthAttempts, row.growths], [1, 0, 1, 1]);
   assert.equal(row.foodRecycled, 0);
@@ -295,10 +191,10 @@ test("efficiency uses pooled counts; zero attempts and zero successes stay disti
   const failed = runReport({settings: dish.settings, seed: dish.seed, ticks: 2});
   assert.equal(failed.totals.reproductionAttempts, 2);
   assert.equal(failed.totals.reproductionEfficiency, 0);
-  const empty = runReport({settings: {setup: {radius: 0, founders: 0}, params: {foodMean: 0}}, seed: 1, ticks: 501});
+  const empty = runReport({settings: {setup: {radius: 1, founders: 0}, params: {foodSupply: 0}}, seed: 1, ticks: 501});
   assert.equal(empty.extinctionTick, 0);
-  assert.deepEqual(empty.windows.map(x => [x.fromTick, x.toTick, x.reproductionEfficiency]),
-    [[1, 500, null], [501, 501, null]]);
+  assert.deepEqual(empty.windows, []);
+  assert.equal(empty.totals.reproductionEfficiency, null);
   assert.equal(empty.final.meanEnergyWeight, null);
   const generational = fixture({}, {initialEnergy: 10, biasLow: 1000, biasHigh: 1000});
   const counts = runReport({settings: generational.settings, seed: generational.seed, ticks: 5});
@@ -307,8 +203,8 @@ test("efficiency uses pooled counts; zero attempts and zero successes stay disti
 });
 
 test("settings reject mistyped fields, impossible founding populations and invalid probabilities", () => {
-  assert.throws(() => settingsFor({params: {stirringProbabilty: 1}}), /Unknown/);
-  assert.throws(() => settingsFor({params: {stirringProbability: 1.001}}), /stirringProbability/);
+  assert.throws(() => settingsFor({params: {leapLength: 1}}), /Unknown/);
+  assert.throws(() => settingsFor({params: {suddenDeath: 1.001}}), /suddenDeath/);
   assert.throws(() => settingsFor({setup: {radius: 0, founders: 2}}), /founder/);
   assert.throws(() => settingsFor({scCycle: {}}), /Unknown/);
   assert.throws(() => settingsFor({params: {mutationRate: 1}}), /Unknown/);

@@ -14,15 +14,13 @@ test("the new defaults clamp each founder's mutation rectangle independently", (
   assert.notEqual(sim.entities[0].mutation, sim.entities[1].mutation);
 });
 
-test("schema-4 settings and Evosets keep zero floors when normalized", () => {
-  const old = {schemaVersion: 4, setup: {}, params: {}, mutation: {height: .0001, width: .1}};
-  const wrapped = {format: "simplified-evo-dish-preset", version: 4, name: "Old preset", settings: old};
-  const modern = settingsFromFile(old);
-  assert.equal(modern.schemaVersion, 5);
-  assert.equal(modern.mutation.minHeight, 0);
-  assert.equal(modern.mutation.minWidth, 0);
-  assert.deepEqual(settingsFromFile(wrapped), modern);
-  assert.deepEqual(new Simulation({settings: old, seed: "old"}).entities[0].mutation, {height: .0001, width: .1});
+test("old hex settings and presets cannot silently change spatial models", () => {
+  for (const version of [4,5,6]) {
+    const old = {schemaVersion:version, setup:{}, params:{}, mutation:{}};
+    const wrapped = {format:"simplified-evo-dish-preset",version,name:"Hex",settings:old};
+    assert.throws(() => settingsFromFile(old), /continuous-space/);
+    assert.throws(() => settingsFromFile(wrapped), /continuous-space/);
+  }
 });
 
 test("the two floors accept zero and reject values outside their domains", () => {

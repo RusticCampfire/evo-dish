@@ -1,0 +1,49 @@
+{
+  "format": "evo-dish-continuous-preset",
+  "version": 7,
+  "name": "Continuous 01",
+  "settings": {
+    "schemaVersion": 7,
+    "setup": {
+      "radius": 10,
+      "density": 1,
+      "founders": 30,
+      "initialMass": 10,
+      "initialEnergy": 40,
+      "initialFood": 0,
+      "biasLow": -3,
+      "biasHigh": -1.5,
+      "weightRange": 5
+    },
+    "params": {
+      "foodSupply": 122,
+      "pelletCount": 244,
+      "leap": 0.5,
+      "energyPerFood": 1,
+      "foodPerMass": 1,
+      "energyCapacity": 8,
+      "persistence": 0.15,
+      "connectionCost": 0.01,
+      "failedAttemptFraction": 0.01,
+      "growthProbability": 0.15,
+      "growthFraction": 0.1,
+      "growthSpread": 0.2,
+      "reproductionCost": 2,
+      "divisionLoss": 0.1,
+      "offspringShare": 0.5,
+      "suddenDeath": 0.008
+    },
+    "mutation": {
+      "height": 0.55,
+      "width": 2,
+      "minHeight": 0.001,
+      "minWidth": 0.3,
+      "factorInheritance": "fixed",
+      "widenHeight": 1.1,
+      "widenWidth": 1.1,
+      "tightenHeight": 1.1,
+      "tightenWidth": 1.1,
+      "tightening": "daughter-only"
+    }
+  }
+}

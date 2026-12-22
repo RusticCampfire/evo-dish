@@ -8,12 +8,12 @@ const {settingsFor, settingsFromFile} = require("./settings.cjs");
 
 const WINDOW = 500;
 const usage = [
-  "node run.cjs --ticks N [--config FILE] [--growth P] [--stirring P] [--seed TEXT] [--out FILE]",
+  "node run.cjs --ticks N [--config FILE] [--growth P] [--leap L] [--seed TEXT] [--out FILE]",
   "",
   "  --ticks    Whole number of ticks to advance, including zero.",
-  "  --config   Simplified Evo Dish settings JSON or Evoset (v4 or v5).",
+  "  --config   Continuous Evo Dish settings JSON or Evoset (v7).",
   "  --growth   Probability of growth for an eligible adult, between 0 and 1.",
-  "  --stirring   Probability of stirring into a neighboring hex before feeding, between 0 and 1.",
+  "  --leap     Passive stirring distance per tick, zero or greater.",
   "  --seed     Text seed for replay. A fresh seed is generated when omitted.",
   "  --out      Write the JSON report to this file. By default JSON goes to stdout.",
 ].join("\n");
@@ -32,22 +32,22 @@ function runReport({settings, seed, ticks}) {
   let fromTick = 1;
   let extinctionTick = dish.entities.length ? null : 0;
   const windows = [];
-  for (let i = 0; i < ticks; i++) {
+  for (let i = 0; i < ticks && dish.entities.length; i++) {
     const result = dish.step();
     for (const key of keys) {
       total[key] += result[key];
       window[key] += result[key];
     }
     if (extinctionTick === null && result.population === 0) extinctionTick = result.tick;
-    if (result.tick % WINDOW === 0 || result.tick === ticks) {
-      windows.push({fromTick, toTick: result.tick, ...measured(window), ...dish.populationSummary()});
+    if (result.tick % WINDOW === 0 || result.tick === ticks || !result.population) {
+      windows.push({fromTick, toTick: result.tick, ...measured(window), foodStock: dish.foodStock, pellets: dish.pellets.length, ...dish.populationSummary()});
       window = counters();
       fromTick = result.tick + 1;
     }
   }
   return {
-    model: "Simplified Evo Dish", version: VERSION, seed: dish.seed, settings: dish.settings,
-    ticks, extinctionTick, windowTicks: WINDOW, totals: measured(total), final: dish.populationSummary(), windows,
+    model: "Continuous Evo Dish", version: VERSION, seed: dish.seed, settings: dish.settings,
+    ticks: dish.tick, requestedTicks: ticks, extinctionTick, windowTicks: WINDOW, totals: measured(total), final: dish.populationSummary(), windows,
   };
 }
 
@@ -65,16 +65,16 @@ async function writeReport(path, text) {
 async function main() {
   const {values} = parseArgs({options: {
     ticks: {type: "string"}, config: {type: "string"}, seed: {type: "string"},
-    growth: {type: "string"}, stirring: {type: "string"}, out: {type: "string"},
+    growth: {type: "string"}, leap: {type: "string"}, out: {type: "string"},
     help: {type: "boolean", short: "h"},
   }});
   if (values.help) return console.log(usage);
   if (!/^\d+$/.test(values.ticks ?? "")) throw new Error("Supply --ticks N. See --help for usage.");
   const settings = values.config ? settingsFromFile(JSON.parse(await readFile(values.config, "utf8"))) : settingsFor();
-  for (const key of ["growth", "stirring"]) {
+  for (const key of ["growth", "leap"]) {
     if (values[key] === undefined) continue;
-    if (!values[key].trim()) throw new Error("--" + key + " needs a probability.");
-    settings.params[key + "Probability"] = Number(values[key]);
+    if (!values[key].trim()) throw new Error("--" + key + " needs a number.");
+    settings.params[key === "growth" ? "growthProbability" : "leap"] = Number(values[key]);
   }
   const report = runReport({settings, seed: values.seed, ticks: Number(values.ticks)});
   const json = JSON.stringify(report, null, 2) + "\n";

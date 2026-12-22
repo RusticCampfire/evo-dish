@@ -1,6 +1,7 @@
+import {factorKeys} from "./simulation/factors.mjs?v=9";
 import {reproductionProfile} from "./reproduction-profile.mjs";
-import {mountEditor} from "./dish-settings.mjs?v=6";
-import {VERSION} from "./simulation/model.mjs?v=6";
+import {mountEditor} from "./dish-settings.mjs?v=9";
+import {VERSION} from "./simulation/model.mjs?v=9";
 
 const byId = id => document.getElementById(id);
 const play = byId("play");
@@ -23,7 +24,7 @@ const loadRun = byId("load-run");
 const runFile = byId("run-file");
 const fileStatus = byId("file-status");
 const editor = mountEditor(tune);
-const worker = new Worker(new URL("./dish-worker.mjs?v=7", import.meta.url), {type: "module"});
+const worker = new Worker(new URL("./dish-worker.mjs?v=9", import.meta.url), {type: "module"});
 const whole = new Intl.NumberFormat();
 const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumSignificantDigits: 3});
 const compact = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 4});
@@ -32,7 +33,11 @@ let snapshot;
 let running = false, loading = true, pending = false;
 let reason = "paused";
 let request = "new";
-let selectedCell = null, selectedEntity = null, geometry;
+let selectedEntity = null, geometry, anchor = {x:0,y:0};
+const zoom = byId("zoom");
+const inspector = byId("inspector");
+const tip = byId("map-tip");
+const chosen = () => snapshot.entities.find(e=>e.id===selectedEntity);
 
 function display(value, formatter = whole) {
   if (value === null) return "—";
@@ -49,7 +54,7 @@ function send(type, details = {}) {
 function setStatus() {
   const state = loading ? "loading" : reason;
   const labels = {
-    loading: request === "load" ? "Replaying saved run" : "Loading",
+    loading: request === "load" ? "Opening checkpoint" : "Loading",
     extinct: "Population extinct", running: "Running", paused: "Paused",
     checkpoint: "Paused at tick " + display(snapshot?.sample.tick ?? 0), error: "Simulation error",
   };
@@ -119,6 +124,19 @@ function showReadings(container, rows) {
   container.replaceChildren(fragment);
 }
 
+const factorNames = {widenHeight: "Widen height", widenWidth: "Widen width",
+  tightenHeight: "Tighten height", tightenWidth: "Tighten width"};
+const inheritanceNames = {fixed: "Fixed", retention: "Inherited · retention", relative: "Inherited · relative", log: "Inherited · logarithmic"};
+
+function factorReadings(factors) {
+  return Object.entries(factorNames).map(([key, name]) => {
+    const k = factors[key];
+    if (k === Number.MAX_VALUE) return [name, "MAX"];
+    if (k > 1 && k < 1.001) return [name, "1 + " + (k - 1).toExponential(2)];
+    return [name, k];
+  });
+}
+
 function observe() {
   const {sample, totals, latest, maxGeneration, peak} = snapshot;
   showReadings(byId("run-readings"), [
@@ -128,7 +146,8 @@ function observe() {
     ["Mean reproduction bias", sample.meanBias], ["Mean energy weight", sample.meanEnergyWeight],
     ["Growths / attempts", display(latest?.growths ?? 0) + " / " + display(latest?.growthAttempts ?? 0)],
     ["Births / attempts (whole run)", display(totals.births) + " / " + display(totals.reproductionAttempts)],
-    ["Stirs this tick", latest?.stirs ?? 0], ["Sudden deaths (total)", totals.suddenDeaths, whole],
+    ["Wall hits this tick", latest?.wallHits ?? 0], ["Entities fed this tick", latest?.fed ?? 0],
+    ["Contested claims", latest?.contestedClaims ?? 0], ["Feeding rounds", latest?.feedingRounds ?? 0], ["Sudden deaths (total)", totals.suddenDeaths, whole],
     ["Persistence deaths (total)", totals.persistenceDeaths, whole], ["Food in this tick", latest?.foodProduced ?? 0],
     ["Food eaten this tick", latest?.foodConsumed ?? 0], ["Food recycled this tick", latest?.foodRecycled ?? 0],
     ["Copying errors / changes", display(totals.errorDraws) + " / " + display(totals.mutations)],
@@ -136,51 +155,71 @@ function observe() {
 }
 
 function inspect() {
-  const cell = snapshot?.cells[selectedCell];
-  byId("hex-address").textContent = cell ? cell.q + ", " + cell.r : "";
-  const occupants = cell ? snapshot.entities.filter(entity => entity.cell === selectedCell) : [];
-  byId("hex-reading").textContent = cell ?
-    display(occupants.length) + " entities · Food " + display(cell.food, compact) : "Select a hex in the dish.";
-  const ids = occupants.map(entity => String(entity.id));
-  const options = Array.from(entitySelect.options);
-  if (options.length !== ids.length || options.some((option, index) => option.value !== ids[index])) {
-    entitySelect.replaceChildren(...ids.map(id => new Option("Entity " + id, id)));
+  const entity = chosen();
+  byId("entity-address").textContent = selectedEntity ? "#" + selectedEntity : "";
+  byId("position-reading").textContent = entity ?
+    "Position (" + entity.x.toFixed(3) + ", " + entity.y.toFixed(3) + ")" :
+    selectedEntity ? "This entity is no longer alive." : "Select an entity in the dish.";
+  // Only maintain the potentially long list when the inspector is open.
+  if (!inspector.open) return;
+  const list = snapshot.entities;
+  if (entitySelect.options.length!==list.length+1 || list.some((e,i)=>Number(entitySelect.options[i+1].value)!==e.id)) {
+    const choices=document.createDocumentFragment();
+    choices.append(new Option("Select an entity",""));
+    for (const e of list) choices.append(new Option("Entity " + e.id, String(e.id)));
+    entitySelect.replaceChildren(choices);
   }
-  const entity = occupants.find(candidate => candidate.id === selectedEntity) ?? occupants[0];
-  selectedEntity = entity?.id ?? null;
-  entitySelect.disabled = !entity;
-  if (entity) entitySelect.value = String(entity.id);
+  entitySelect.disabled=!list.length;
+  entitySelect.value = entity ? String(entity.id) : "";
   showReadings(byId("entity-reading"), entity ? [
+    ["Feeding radius",entity.r], ["Age in ticks",snapshot.sample.tick-entity.bornAt,whole],
     ["Mass", entity.mass], ["Energy", entity.energy], ["Generation", entity.generation, whole],
     ["Parent", entity.parentId ?? "Founder", whole], ["Bias", entity.genes.b],
     ["Energy weight", entity.genes.wE], ["Error chance", entity.mutation.height, percent],
     ["Step half-width", entity.mutation.width],
+    ...factorReadings(entity.factors ?? snapshot.settings.mutation),
   ] : []);
 }
 
-function focusCell(index) {
-  if (index === null || !snapshot?.cells[index]) return;
-  selectedCell = index;
-  byId("inspector").open = true;
+function focusEntity(id) {
+  selectedEntity = id;
+  if (id) inspector.open = true;
   inspect();
   drawDish();
 }
 
 function paint() {
   if (!snapshot) return;
-  const {sample, settings, seed, cells} = snapshot;
+  const {sample, settings, seed, pellets} = snapshot;
   byId("tick").textContent = display(sample.tick);
   byId("population").textContent = display(sample.population);
   byId("reproduction").textContent = display(sample.recentBirths) + " / " + display(sample.recentAttempts);
   byId("efficiency").textContent = display(sample.efficiency, percent);
-  byId("height").textContent = display(sample.meanMutationHeight, percent);
-  byId("width").textContent = display(sample.meanMutationWidth, compact);
-  byId("dish-size").textContent = cells.length + " hexes";
-  byId("active-run").textContent = "Active seed " + seed + " · " +
+  byId("mean-height").textContent = display(sample.meanMutationHeight, percent);
+  byId("mean-width").textContent = display(sample.meanMutationWidth, compact);
+  byId("dish-size").textContent = "R " + settings.setup.radius + " · " + display(pellets.length) + " pellets";
+  byId("food-stock").textContent = display(sample.foodStock,compact);
+  byId("birth-rate").textContent = display(sample.birthsPerTick,compact);
+  const mode = inheritanceNames[settings.mutation.factorInheritance];
+  byId("factor-mode").textContent = mode + (sample.medianFactors ? " · Population medians" : "");
+  const warning = byId("factor-warning");
+  let limits = 0;
+  if (sample.medianFactors) {
+    for (const {factors} of snapshot.entities) {
+      for (const key of factorKeys) {
+        if (factors[key] === Number.MAX_VALUE || factors[key] === 1 + Number.EPSILON) limits++;
+      }
+    }
+  }
+  warning.hidden = limits === 0;
+  warning.textContent = limits ? display(limits) + " of " + display(4 * sample.population) +
+    " inherited factors are at a numerical limit." : "";
+  showReadings(byId("factor-readings"), sample.population ? factorReadings(sample) : []);
+  byId("active-run").textContent = "Active seed " + seed + " · " + mode + " · " +
     (settings.mutation.tightening === "shared" ? "Parent and daughter" : "Daughter only") +
-    " · Stirring " + display(settings.params.stirringProbability, percent);
+    " · Stirring " + display(settings.params.leap, compact);
   if (byId("run-readings").parentElement.open) observe();
-  if (byId("inspector").open) inspect();
+  inspect();
   drawDish();
   drawChart(sample);
 }
@@ -207,7 +246,7 @@ worker.addEventListener("message", ({data}) => {
     case "replaced":
       loading = false;
       pending = false;
-      selectedCell = selectedEntity = null;
+      selectedEntity = null; anchor={x:0,y:0}; zoom.value="1";
       if (data.loaded) {
         editor.showLoaded(snapshot.settings, snapshot.seed);
         if (data.playback) {
@@ -229,10 +268,10 @@ worker.addEventListener("message", ({data}) => {
       break;
     }
     case "settings":
-      saveJson("evo-dish-settings.json", data.settings);
+      saveJson("continuous-settings.json", data.settings);
       break;
     case "saved":
-      saveJson("evo-dish-run-" + data.saved.tick + ".json", data.saved);
+      saveJson("continuous-run-" + data.saved.tick + ".json", data.saved);
       fileStatus.textContent = "Saved at tick " + display(data.saved.tick) + ".";
       break;
     case "error":
@@ -293,8 +332,7 @@ runFile.addEventListener("change", async () => {
 });
 
 entitySelect.addEventListener("change", () => {
-  selectedEntity = Number(entitySelect.value);
-  inspect();
+  focusEntity(Number(entitySelect.value) || null);
 });
 byId("inspector").addEventListener("toggle", () => {
   if (byId("inspector").open && snapshot) inspect();
@@ -302,26 +340,48 @@ byId("inspector").addEventListener("toggle", () => {
 byId("run-readings").parentElement.addEventListener("toggle", () => {
   if (snapshot && byId("run-readings").parentElement.open) observe();
 });
+function pointAt(event) {
+  const box=dish.getBoundingClientRect();
+  return {x:(event.clientX-box.left-geometry.cx)/geometry.scale,
+          y:-(event.clientY-box.top-geometry.cy)/geometry.scale};
+}
+
 dish.addEventListener("click", event => {
   if (!geometry) return;
-  const bounds = dish.getBoundingClientRect();
-  const x = event.clientX - bounds.left;
-  const y = event.clientY - bounds.top;
-  const hit = geometry.locations.findIndex(point => {
-    const dx = Math.abs(x - point.x), dy = Math.abs(y - point.y);
-    return dx <= Math.sqrt(3) * geometry.size / 2 && dy + dx / Math.sqrt(3) <= geometry.size;
-  });
-  if (hit >= 0) focusCell(hit);
+  const {x,y}=pointAt(event);
+  const hits=[];
+  for (const e of snapshot.entities) {
+    const d=Math.hypot(x-e.x,y-e.y);
+    if (d<=Math.max(e.r,7/geometry.scale)) hits.push({e,d});
+  }
+  hits.sort((a,b)=>a.d-b.d || a.e.id-b.e.id);
+  if (hits.length) {
+    const current=hits.findIndex(h=>h.e.id===selectedEntity);
+    focusEntity(hits[(current+1)%hits.length].e.id);
+  } else {
+    if (Math.hypot(x,y)<=snapshot.settings.setup.radius) anchor={x,y};
+    focusEntity(null);
+  }
 });
 dish.addEventListener("keydown", event => {
-  const direction = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
-  if (!direction || !snapshot) return;
+  if (!snapshot) return;
+  if (event.key==="Escape") { fitDish(); return; }
+  const dir={ArrowLeft:-1,ArrowRight:1,ArrowUp:-1,ArrowDown:1}[event.key];
+  const list=snapshot.entities;
+  if (!dir || !list.length) return;
   event.preventDefault();
-  const cell = snapshot.cells[selectedCell];
-  const q = cell ? cell.q + direction[0] : 0;
-  const r = cell ? cell.r + direction[1] : 0;
-  focusCell(snapshot.cells.findIndex(cell => cell.q === q && cell.r === r));
+  const i=list.findIndex(e=>e.id===selectedEntity);
+  focusEntity(list[i===-1 ? 0 : (i+dir+list.length)%list.length].id);
 });
+function fitDish() {
+  zoom.value="1";
+  anchor={x:0,y:0};
+  if (snapshot) focusEntity(null);
+}
+byId("fit").onclick=fitDish;
+for (const el of [byId("show-radii"),byId("show-food"),zoom]) {
+  el.addEventListener("change",()=>{if(snapshot)drawDish();});
+}
 
 metric.addEventListener("change", () => { if (snapshot) drawChart(snapshot.sample); });
 const resize = new ResizeObserver(() => {
@@ -331,7 +391,7 @@ const resize = new ResizeObserver(() => {
 });
 resize.observe(dish);
 resize.observe(chart);
-byId("version").textContent = "Engine v" + VERSION;
+byId("version").textContent = "v" + VERSION;
 timing();
 replace("new", {seed: editor.readSeed()});
 
@@ -352,56 +412,80 @@ function surface(canvas) {
 }
 
 function drawDish() {
-  const {ctx, width, height} = surface(dish);
-  const {settings, cells, entities} = snapshot;
-  const radius = settings.setup.radius;
-  const size = Math.min((width - 20) / ((2 * radius + 1) * Math.sqrt(3)),
-    (height - 28) / (radius * 3 + 2));
-  if (size <= 0) return;
-
-  const background = ctx.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, height * .63);
-  background.addColorStop(0, "#1c3025");
-  background.addColorStop(1, "#101914");
-  ctx.fillStyle = background;
-  ctx.fillRect(0, 0, width, height);
-  const locations = cells.map(cell => ({
-    x: width / 2 + size * Math.sqrt(3) * (cell.q + cell.r / 2),
-    y: height / 2 + size * 1.5 * cell.r,
-  }));
-  geometry = {locations, size};
-  for (const [index, cell] of cells.entries()) {
-    const {x, y} = locations[index];
-    const food = Math.min(1, Math.log1p(cell.food) / Math.log(160));
-    ctx.beginPath();
-    for (let point = 0; point < 6; point++) {
-      const angle = point * Math.PI / 3 - Math.PI / 2;
-      ctx.lineTo(x + Math.cos(angle) * size * .96, y + Math.sin(angle) * size * .96);
+  const {ctx,width,height}=surface(dish);
+  const {settings,pellets,entities}=snapshot;
+  const R=settings.setup.radius, z=Number(zoom.value);
+  const selected=chosen();
+  if (selected) anchor={x:selected.x,y:selected.y};
+  const scale=(Math.min(width,height)/2-14)*z/R;
+  if (!(scale>0)) return;
+  const cx=width/2-(z>1?anchor.x:0)*scale, cy=height/2+(z>1?anchor.y:0)*scale;
+  geometry={cx,cy,scale};
+  const X=x=>cx+x*scale, Y=y=>cy-y*scale;
+  const arc=(x,y,r)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);};
+  const boundary=R*scale;
+  ctx.fillStyle="#0d1816";
+  ctx.fillRect(0,0,width,height);
+  const bg=ctx.createRadialGradient(cx,cy,0,cx,cy,boundary);
+  bg.addColorStop(0,"#1b372e"); bg.addColorStop(.92,"#142c26"); bg.addColorStop(1,"#11241f");
+  ctx.save();
+  arc(cx,cy,boundary);ctx.fillStyle=bg;ctx.fill();ctx.clip();
+  const nominal= settings.params.foodSupply/settings.params.pelletCount || 1;
+  if (byId("show-food").checked) {
+    ctx.fillStyle="#f2bc71";
+    for (const p of pellets) {
+      const px=X(p.x), py=Y(p.y);
+      if (px< -5||py< -5||px>width+5||py>height+5) continue;
+      const r=Math.min(4,Math.max(.7,1.35*Math.sqrt(p.food/nominal)*Math.sqrt(z)));
+      arc(px,py,r);ctx.fill();
     }
-    ctx.closePath();
-    ctx.fillStyle = "rgb(206 163 99 / " + food * .43 + ")";
-    ctx.fill();
-    ctx.strokeStyle = index === selectedCell ? "#b7eead" : "#395146";
-    ctx.lineWidth = index === selectedCell ? 2 : 1;
+  }
+  const rings=byId("show-radii").checked;
+  ctx.lineWidth=1;
+  ctx.fillStyle="rgba(116,229,169,.11)";
+  ctx.strokeStyle="rgba(146,235,184,.48)";
+  if (rings) for (const e of entities) {
+    const x=X(e.x), y=Y(e.y), r=e.r*scale;
+    if (x+r<0||y+r<0||x-r>width||y-r>height) continue;
+    arc(x,y,r);ctx.fill();ctx.stroke();
+  }
+  ctx.restore();
+  arc(cx,cy,boundary);ctx.strokeStyle="#65917d";ctx.lineWidth=1.5;ctx.stroke();
+  if (z===1) {
+    ctx.strokeStyle="#4a6b60"; ctx.lineWidth=1; ctx.beginPath();
+    for(let i=0;i<60;i++) {
+      const a=i*Math.PI/30, c=Math.cos(a),s=Math.sin(a), l=i%5?4:8;
+      ctx.moveTo(cx+c*(boundary+2),cy+s*(boundary+2));
+      ctx.lineTo(cx+c*(boundary+l),cy+s*(boundary+l));
+    }
     ctx.stroke();
   }
-
-  const counts = Array(cells.length).fill(0);
-  for (const entity of entities) {
-    const index = counts[entity.cell]++;
-    if (index >= 28) continue;
-    const {x, y} = locations[entity.cell];
-    const angle = index * 2.399963;
-    const spread = Math.sqrt(index / 28) * size * .72;
-    const energy = Math.min(1, entity.energy / (settings.params.energyCapacity * entity.mass) || 0);
-    const dot = Math.max(2, Math.min(size * .14, size * (.055 + Math.sqrt(entity.mass) * .026)));
-    ctx.beginPath();
-    ctx.arc(x + Math.cos(angle) * spread, y + Math.sin(angle) * spread, dot, 0, Math.PI * 2);
-    ctx.fillStyle = "rgb(185 242 174 / " + (.44 + .56 * energy) + ")";
-    ctx.fill();
-    ctx.strokeStyle = "#14271b";
-    ctx.lineWidth = 1;
-    ctx.stroke();
+  ctx.fillStyle="#a5efb9";ctx.strokeStyle="#12382c";ctx.lineWidth=1;
+  for (const e of entities) {
+    const x=X(e.x),y=Y(e.y);
+    if (x< -6||y< -6||x>width+6||y>height+6) continue;
+    arc(x,y,Math.max(1.9,Math.min(e.r*scale*.22,4.5)));ctx.fill();ctx.stroke();
   }
+  if (selected) {
+    const e=selected,x=X(e.x),y=Y(e.y);
+    ctx.strokeStyle="#8be3ff";ctx.lineWidth=2;arc(x,y,e.r*scale);ctx.stroke();
+    ctx.fillStyle="#8be3ff";arc(x,y,4);ctx.fill();
+    let food=0;
+    for(const p of pellets) if((p.x-e.x)**2+(p.y-e.y)**2<=e.r**2) food+=p.food;
+    tip.textContent="#" + e.id + "   ·   Mass " + display(e.mass,compact) + "   ·   Energy " +
+      display(e.energy,compact) + "   ·   Food in reach " + display(food,compact);
+  } else {
+    tip.textContent= selectedEntity ? "Entity #"+selectedEntity+" is no longer alive. Select another to follow." :
+      "Select an entity to follow it. Click again to cycle through overlaps.";
+  }
+  const target= Math.min(60,width*.14)/scale;
+  const base=10**Math.floor(Math.log10(target));
+  const unit=base*(target/base>=5?5:target/base>=2?2:1);
+  ctx.strokeStyle="#b7cfc2";ctx.fillStyle="#b7cfc2";ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(13,height-17);ctx.lineTo(13,height-12);
+  ctx.lineTo(13+unit*scale,height-12);ctx.lineTo(13+unit*scale,height-17);ctx.stroke();
+  ctx.font="11px ui-monospace,monospace";
+  ctx.fillText(display(unit,compact),13,height-21);
 }
 
 function drawChart(latest) {
@@ -520,7 +604,7 @@ function drawSigmoid() {
     ctx.lineTo(x(point.energy), y(point.low));
   }
   ctx.closePath();
-  ctx.fillStyle = "rgb(183 238 173 / .18)";
+  ctx.fillStyle = "rgba(183,238,173,.18)";
   ctx.fill();
 
   ctx.save();

@@ -1,23 +1,27 @@
-# Evo Dish v0.6.0
+# Evo Dish v0.8.0
 
-Evo Dish is a hex-grid model of reproduction and adaptive copying. The browser and Node runners use the same engine.
+The browser and headless runners share the continuous-space model. The [v0.6.0 specification](https://github.com/RusticCampfire/petri-dish/blob/f1e5db89d75e72886d28a57d5f065f7477f5089f/SPECIFICATION.md) describes the earlier hex world.
 
-## Space and resources
+## Geometry and food
 
-A finite hex grid of radius R has 1 + 3R(R + 1) cells. Multiple entities can share a cell. An entity of mass M has surface 2√(πM), energy capacity proportional to M, and a minimum viable mass of 1% of founder mass.
+A body of mass M at density ρ feeds within radius r = (3M / (4πρ))^(1/3), including points on the boundary. Growth and division update r immediately. No per-surface intake cap remains. A temporary index only accelerates distance queries. Entities have continuous coordinates and can overlap freely.
 
-Food income is independent across cells and ticks. It is gamma-distributed by the configured mean and standard deviation. A mean of zero supplies no food and a standard deviation of zero supplies a constant amount. Food accumulates. Entities sharing a hex feed simultaneously. Each demand is limited by surface and energy headroom. Scarce food is divided in proportion to surface subject to each entity's demand.
+The same deposition function distributes initial food, new supply and recycled mass. Recycled positions are uniform over the intersection of the original footprint and the dish. For a positive supply F and pellet count N, the nominal pellet value is F/N. A local deposit of amount A is spread across ceil(A / (F/N)) pellets of equal nominal size, with the final pellet receiving the residual. With zero supply, a nonzero local or initial deposit becomes one pellet. No accumulated remainder is held outside the dish.
+
+Food never expires. Little or no stirring can leave stock growing in unvisited regions, increasing memory and run time. Very small positive supplies with a large pellet count also make recycled deposits very granular. Watch food stock and pellet count when comparing settings.
+
+Every entity has a minimum viable mass of 1% of the starting founder mass. Energy capacity scales linearly with mass. Founders are independent uniform points by area. Feeding areas may overlap or extend past the wall. Only pellets inside the dish are available.
 
 ## Tick sequence
 
-1. Apply sudden death.
-2. Stir the survivors. Each is independently displaced with the configured probability to one uniformly chosen adjacent hex. Stirring costs no energy. A survivor with no neighbors stays in its cell.
-3. Add food income.
-4. Allocate food simultaneously.
+1. Remove sudden deaths and queue their body mass for recycling at the place of death.
+2. Give every survivor an independent random heading and a free leap. An outward leap ends at first contact with the circular wall. A later leap can go inward. Zero leap distance disables stirring.
+3. Add uniformly distributed food by area. Existing pellets keep their positions and remaining value.
+4. Every hungry entity chooses one uniformly random reachable pellet per round. Lock all choices before sharing. Divide each contested pellet equally among claimants, limited by each entity’s capacity. Return unused shares to that pellet. Repeat until nobody with spare capacity has reachable food. A nonempty round fills at least one entity or exhausts at least one pellet.
 5. Pay the mass-dependent persistence cost and one energy-input connection charge. Inability to pay is fatal.
-6. Draw a reproduction attempt with probability sigmoid(b + wE × E). The two inherited coefficients are bias b and energy weight wE. E is raw stored energy after persistence. A division succeeds if the reproduction fee is affordable, both products meet minimum mass and both energy stores fit their new capacities. Pay the fee, set aside the configured division loss for recycling, and split remaining mass and energy by offspring share. A failed attempt loses no mass and pays the failed-attempt fee.
+6. Draw a reproduction attempt with probability sigmoid(b + wE × E). The two inherited coefficients are bias b and energy weight wE. E is raw stored energy after persistence. A division succeeds if the reproduction fee is affordable, both products meet minimum mass and both energy stores fit their new capacities. Pay the fee, set aside the configured division loss for recycling, and split remaining mass and energy by offspring share. A newborn starts at the same point as its parent. A failed attempt loses no mass and pays the failed-attempt fee.
 7. Adults that did not divide successfully attempt growth with the configured probability. Gaining mass ΔM costs ΔM × foodPerMass × energyPerFood × (1 + growthSpread). A failed growth attempt pays the failed-attempt fee. A failed action pays at most its configured fraction of the full fee and at most the energy on hand.
-8. Add newborns and return dead bodies and division losses as local food for the next tick.
+8. Add newborns and return body mass within each footprint at death and division losses within the pre-division footprint. The recycled pellets first become available on the following tick.
 
 ## Adaptive copying
 
@@ -25,6 +29,6 @@ Every entity carries a mutation rectangle. Its height h is the error probability
 
 Each attempted division selects height or width with equal probability. A failure multiplies the selected dimension by k for the parent alone. Height saturates at 1. A success copies the daughter's coefficients using the parent's pre-attempt rectangle, then divides the selected dimension by k. The daughter inherits the resulting pair exactly. With daughter-only tightening the parent keeps its prior pair. With shared tightening the parent also receives the tighter pair. The parent's bias and energy weight stay as they were. Skipped attempts leave the rectangle alone.
 
-The floors are independent. Founder values and later adjustments are bounded below by the configured minimum for each axis. The defaults are h = 0.55, w = 2, minimum h = 0.001 (0.1% copying-error probability), and minimum w = 0.3 (±30% relative step). The default factor is k = 1.1 and the default recipient is daughter only. Zero removes the configured floor for that axis. Numerical bounds keep the pair positive and finite. The engine counts selected axes by outcome, height saturation, representational limits, coefficient error draws and actual changes. If a copy overflows, the engine resamples within the representable portion of the multiplier interval.
+The floors are independent. Founder values and later adjustments are bounded below by the configured minimum for each axis. The defaults are h = 0.55, w = 2, minimum h = 0.001 (0.1% copying-error probability), and minimum w = 0.3 (±30% relative step). Each combination of outcome and axis has its own factor k. The default is 1.1 for all four and the default recipient is the daughter alone. The fixed baseline also supports experimental inherited response factors under relative, retention or logarithmic variation. Zero removes the configured floor for that axis. Numerical bounds keep the pair positive and finite. The engine counts selected axes by outcome, height saturation, representational limits, coefficient error draws and actual changes. If a copy overflows, the engine resamples within the representable portion of the multiplier interval.
 
 See the [engine guide](simplified-evo-dish/README.md) for reproduction traces and CLI usage.

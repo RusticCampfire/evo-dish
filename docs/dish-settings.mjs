@@ -1,15 +1,19 @@
-import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=6";
+import {factorKeys} from "./simulation/factors.mjs?v=9";
+import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=9";
 
-const STORAGE_KEY = "evo-dish.adaptive-presets.v1";
+const STORAGE_KEY = "evo-dish.continuous-presets.v1";
 const GROUPS = [
+  ["Dish geometry", "setup", [
+    ["radius", "Dish radius", "length", 0],
+    ["density", "Body density", "mass / volume", 0],
+  ]],
   ["Environment", "params", [
-    ["foodMean", "Mean food income", "F/hex/tick", 0],
-    ["foodSD", "Food standard deviation", "F/hex/tick", 0],
-    ["stirringProbability", "Stirring probability", "per tick", 0, 1],
+    ["foodSupply", "Food supply", "F / tick", 0],
+    ["pelletCount", "New pellets", "per tick", 1, undefined, 1],
+    ["leap", "Stirring distance", "per tick", 0],
     ["suddenDeath", "Sudden death probability", "per tick", 0, 1],
   ]],
   ["Metabolism", "params", [
-    ["intake", "Food intake", "F/surface/tick", 0],
     ["energyPerFood", "Energy per food", "E/F", 0],
     ["foodPerMass", "Food per mass", "F/M", 0],
     ["energyCapacity", "Energy capacity", "E/M", 0],
@@ -26,11 +30,10 @@ const GROUPS = [
     ["offspringShare", "Daughter share", "fraction", 0, 1],
   ]],
   ["Founders and initial setup", "setup", [
-    ["radius", "Dish radius", "hexes", 0, 30, 1],
     ["founders", "Founders", "", 0, undefined, 1],
     ["initialMass", "Founder mass", "M", 0],
     ["initialEnergy", "Founder energy", "E", 0],
-    ["initialFood", "Starting food", "F/hex", 0],
+    ["initialFood", "Starting food", "F total", 0],
     ["biasLow", "Bias lower bound"],
     ["biasHigh", "Bias upper bound"],
     ["weightRange", "Founder energy weight range", "±", 0],
@@ -40,7 +43,6 @@ const GROUPS = [
     ["width", "Initial step half-width", "", 0],
     ["minHeight", "Minimum height", "error probability", 0, 1],
     ["minWidth", "Minimum width", "relative step half-width", 0],
-    ["factor", "Adjustment factor", "", 1],
   ]],
 ];
 
@@ -70,7 +72,24 @@ function note(message, error = false) {
   notes.classList.toggle("error", error);
 }
 
+function explainFactors() {
+  const mode = byId("factorInheritance").value;
+  const notes = {
+    fixed: "Failure multiplies one axis. Success divides one axis. Set a factor to 1 to disable that response.",
+    relative: "Daughters inherit four factors. Copying errors change each factor’s distance from 1 by a relative step. A starting value of 1 stays fixed.",
+    retention: "Daughters inherit four factors. Copying errors vary the reciprocal of each factor within the valid interval from 0 to 1. A starting value of 1 stays fixed.",
+    log: "Daughters inherit four factors. Opposite steps multiply or divide the distance from 1 by the same amount. A starting value of 1 stays fixed.",
+  };
+  byId("factor-note").textContent = notes[mode];
+}
+
 function mountGroups(onLiveEdit) {
+  for (const key of ["factorInheritance", ...factorKeys]) {
+    const input = byId(key);
+    input.name = "mutation." + key;
+    fields.mutation.set(key, input);
+  }
+  byId("factorInheritance").addEventListener("change", explainFactors);
   const groups = byId("parameter-groups");
   for (const [title, section, definitions] of GROUPS) {
     const details = document.createElement("details");
@@ -116,7 +135,8 @@ function mountGroups(onLiveEdit) {
       container.append(row);
     }
     details.append(summary, container);
-    groups.append(details);
+    if (title === "Environment" || title === "Dish geometry") details.open = true;
+    groups.insertBefore(details, byId("factor-editor"));
   }
   const liveField = input => fields.params.get(input.id) === input;
   function commit(input) {
@@ -155,13 +175,14 @@ function writeFields(settings) {
   for (const [section, entries] of Object.entries(fields)) {
     for (const [key, input] of entries) input.value = settings[section][key];
   }
+  explainFactors();
 }
 
 function readField(input) {
   if (!input.validity.valid) {
     input.closest("details").open = true;
     input.reportValidity();
-    throw new Error("Check the value for " + input.labels[0].firstChild.textContent.toLowerCase() + ".");
+    throw new Error("Check the value for " + (input.getAttribute("aria-label") ?? input.labels[0].firstChild.textContent).toLowerCase() + ".");
   }
   return input.type === "number" ? input.valueAsNumber : input.value;
 }
@@ -209,7 +230,7 @@ function mountPresets() {
     selectPreset(key);
     if (!key) return;
     if (key === "default") writeFields(defaults);
-    else if (key === "scarce") writeFields(settingsFor({params: {foodMean: 1.5, foodSD: 8}}));
+    else if (key === "still") writeFields(settingsFor({params: {leap: 0}}));
     else writeFields(saved.get(key.slice(6)));
     note("Preset loaded. Apply all live values or start a new run.");
   });

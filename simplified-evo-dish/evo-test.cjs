@@ -34,7 +34,7 @@ function recordLifespans(previous, current, births, tick, bornAt, deaths) {
   for (let i = survivingAdults; i < current.length; i++) bornAt.set(current[i], tick);
 }
 
-function runEvolution({ settings, id, ticks = 50_000, seed = `adaptive-hex-${String(id).padStart(2, "0")}`, onHatch, onAttempt, afterHatch = null }) {
+function runEvolution({ settings, id, ticks = 50_000, seed = `adaptive-continuous-${String(id).padStart(2, "0")}`, onHatch, onAttempt, afterHatch = null }) {
   if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(ticks) || ticks < 1) {
     throw new RangeError("ID and ticks must be positive whole numbers.");
   }
@@ -63,7 +63,7 @@ function runEvolution({ settings, id, ticks = 50_000, seed = `adaptive-hex-${Str
     }
     if (t % 500 === 0 || t === endTick || !row.population) {
       const efficiency = window.reproductionAttempts ? window.births / window.reproductionAttempts : 0;
-      windows.push({ tick: t, windowTicks: ((t - 1) % 500) + 1, efficiency, ...sim.populationSummary(), ...window });
+      windows.push({ tick: t, windowTicks: ((t - 1) % 500) + 1, efficiency, foodStock: sim.foodStock, pellets: sim.pellets.length, ...sim.populationSummary(), ...window });
       if (t % 500 === 0) {
         consecutive = t >= 5000 && efficiency >= 0.7 ? consecutive + 1 : 0;
         if (consecutive >= 2 && hatchTick === null) {
@@ -90,8 +90,8 @@ function runEvolution({ settings, id, ticks = 50_000, seed = `adaptive-hex-${Str
   }
   const efficiency = population && attempts ? births / attempts : 0;
   return {
-    model: "Simplified Evo Dish", version: VERSION,
-    protocol: "adaptive-hex-v1", id, seed: sim.seed, afterHatch,
+    model: "Continuous Evo Dish", version: VERSION,
+    protocol: "adaptive-continuous-v1", id, seed: sim.seed, afterHatch,
     settings: sim.settings, tickLimit: ticks, ticks: sim.tick, extinct: !population, finalPopulation: population,
     meanLifespan, measurementWindow, births, attempts, efficiency, hatch: hatchTick !== null, hatchTick,
     finalHatch: efficiency >= 0.7, totals, windows, trace,

@@ -1,0 +1,2242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111916">
+  <title>Evo Dish · Continuous space</title>
+  <style>
+:root {
+  color-scheme: dark;
+  --bg: #111916;
+  --panel: #18221e;
+  --line: #33423a;
+  --text: #eef4ed;
+  --muted: #aab9ae;
+  --mint: #b7eead;
+  --food: #cfaf7e;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font: 16px/1.45 "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+a { color: inherit; text-decoration: none; }
+a:hover { color: var(--mint); }
+.site-header {
+  min-height: 52px; padding: 0 max(3vw, calc((100vw - 1440px) / 2));
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border-bottom: 1px solid var(--line); background: #141d19;
+}
+.page-identity { display: flex; align-items: center; gap: 12px; margin: 0; white-space: nowrap; }
+.brand { font: 600 1.15rem var(--mono); letter-spacing: -.05em; }
+.brand::before {
+  content: ""; display: inline-block; vertical-align: 1px; margin-right: 10px;
+  width: 12px; height: 12px; border: 2px solid var(--mint); border-radius: 50%;
+  box-shadow: inset 0 0 0 2px #141d19; background: var(--mint);
+}
+.mode-title { border-inline-start: 1px solid var(--line); padding-inline-start: 12px; color: var(--muted); font: 500 .86rem system-ui, sans-serif; }
+nav { display: flex; gap: 24px; color: var(--muted); font-size: .88rem; white-space: nowrap; }
+main { width: min(1440px, 94%); margin: 0 auto; padding: 14px 0 12px; }
+.status { color: var(--muted); font: 500 .75rem var(--mono); }
+.status::before {
+  content: ""; display: inline-block; width: 7px; height: 7px;
+  background: currentColor; border-radius: 50%; margin-right: 7px; vertical-align: 1px;
+}
+.status[data-state="running"] { color: var(--mint); }
+.status[data-state="extinct"], .status[data-state="error"] { color: #ffbaaa; }
+.workspace {
+  --rail: clamp(176px, 21%, 250px);
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail);
+  grid-template-areas: "playback dish settings" "summary dish settings";
+  grid-template-rows: auto 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.run-rail { grid-area: summary; }
+.sidebar { grid-area: settings; }
+.run-rail, .sidebar { min-width: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; min-width: 0; }
+.panel-heading {
+  min-height: 44px; padding: 4px 12px; border-bottom: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+}
+h2 { font-size: .98rem; letter-spacing: -.015em; margin: 0; font-weight: 650; }
+.legend, .version, .active-run { color: var(--muted); font: .72rem/1.4 var(--mono); }
+.legend { display: flex; gap: 13px; flex-wrap: wrap; }
+.legend span::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--food); vertical-align: 1px; margin-right: 6px;
+}
+.legend span + span::before { background: var(--mint); }
+canvas { display: block; width: 100%; }
+#dish { height: clamp(150px, calc(79dvh - 365px), 460px); background: #101914; border-radius: 0 0 13px 13px; }
+.transport {
+  grid-area: playback; display: grid; gap: 9px; padding: 10px;
+}
+.transport-actions { display: grid; grid-template-columns: 1fr .8fr 1.2fr; gap: 5px; }
+.transport-actions button { min-width: 0; padding-inline: 5px; }
+.transport-timing { display: grid; gap: 6px; }
+.speed { display: grid; grid-template-columns: 1fr minmax(0, 1fr); align-items: center; gap: 6px; color: var(--muted); font-size: .8rem; }
+.speed select { min-width: 0; width: 100%; padding-inline: 6px; }
+button, select, input {
+  font: inherit; color: var(--text); border: 1px solid #53675a; border-radius: 7px;
+  background: #121b17; min-height: 37px; padding: 6px 10px; font-size: .85rem;
+}
+button, select { cursor: pointer; }
+button:hover:not(:disabled), select:hover { border-color: var(--mint); }
+:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+button:disabled { opacity: .48; cursor: default; }
+.primary { min-width: 79px; background: var(--mint); color: #152717; border-color: var(--mint); font-weight: 720; }
+.primary:hover:not(:disabled) { background: #cdf6c7; }
+.stats { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stats div { padding: 10px 11px; min-width: 0; border-top: 1px solid var(--line); }
+.stats div:nth-child(-n+2) { border-top: 0; }
+.stats div:nth-child(odd) { border-right: 1px solid var(--line); }
+dt { color: var(--muted); font-size: .78rem; }
+dd { margin: 4px 0 0; font: 1.14rem var(--mono); overflow-wrap: anywhere; }
+#setup { display: grid; gap: 6px; padding: 13px 16px 15px; }
+#setup label { color: var(--muted); font-size: .79rem; }
+#setup input, #setup select { margin-bottom: 5px; width: 100%; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 3px; }
+.active-run { margin: 6px 0 0; overflow-wrap: anywhere; }
+.history select { min-width: 0; max-width: 65%; }
+#history { height: clamp(120px, 21dvh, 175px); }
+.run-status { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px 8px; }
+.run-status .status { margin: 0; }
+#tps { font: .78rem var(--mono); color: var(--muted); }
+#tps strong { color: var(--mint); font-weight: 600; }
+.lab-column { grid-area: dish; min-width: 0; display: grid; gap: 12px; }
+.panel-heading h2 .version { margin-left: 6px; font-weight: 400; }
+#dish { cursor: crosshair; }
+.dish-details { border-top: 1px solid var(--line); }
+.dish-details summary, #parameter-groups summary {
+  cursor: pointer; font-size: .83rem; font-weight: 600; padding: 10px 12px;
+}
+.dish-details summary:hover, #parameter-groups summary:hover { color: var(--mint); }
+.sub-controls {
+  display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding: 0 12px 12px;
+}
+.sub-controls label, .inspection label { color: var(--muted); font-size: .79rem; }
+.sub-controls input, .inspection select { display: block; margin-top: 4px; max-width: 100%; }
+#pause-at { width: 130px; }
+.form-note { font-size: .77rem; color: var(--muted); margin: 3px 0 0; overflow-wrap: anywhere; }
+.form-note:empty { display: none; }
+.form-note.error, #preset-error { color: #ffbaaa; }
+#file-status { flex: 0 0 100%; }
+.inspection { padding: 0 12px 12px; }
+.inspection p { color: var(--muted); font-size: .8rem; margin: 0 0 8px; }
+.observations { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; margin: 12px 0 0; }
+.observations.inset { padding: 0 12px 12px; margin: 4px 0 0; }
+.observations dd { font-size: .89rem; }
+#parameter-groups { border: 1px solid var(--line); border-radius: 7px; }
+#parameter-groups details + details { border-top: 1px solid var(--line); }
+.parameter-fields { padding: 0 10px 9px; display: grid; gap: 9px; }
+.parameter-fields label {
+  display: grid; align-items: center; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  column-gap: 6px;
+}
+.parameter-fields small { grid-row: 2; grid-column: 1; opacity: .85; }
+#setup .parameter-fields input, #setup .parameter-fields select {
+  grid-column: 2; grid-row: 1 / span 2; align-self: stretch; margin: 0;
+}
+.file-actions button { padding: 5px 8px; font-size: .76rem; }
+#preset-dialog { padding: 18px; width: min(340px, 90vw); color: var(--text); }
+#preset-dialog form { display: grid; gap: 8px; }
+#preset-dialog::backdrop { background: rgb(0 0 0 / .55); }
+.chart-note { padding: 0 12px 6px; }
+
+/* Keep the canvases and playback in view while the side panels scroll. */
+@media (min-width: 821px) and (min-height: 580px) {
+  body { display: grid; height: 100dvh; grid-template-rows: auto minmax(0, 1fr); }
+  main { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+  .workspace { grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+  .lab-column { align-self: stretch; grid-template-rows: minmax(0, 1fr) clamp(198px, 30dvh, 300px); min-height: 0; }
+  .dish, .history { display: flex; flex-direction: column; min-height: 0; }
+  #dish, #history { flex: 1 1 0; height: 0; min-height: 0; }
+  .run-rail, .sidebar { align-self: stretch; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding-inline: 3px; }
+}
+
+@media (max-width: 1100px) {
+  .transport { gap: 6px; padding-block: 8px; }
+  .transport button, .transport select { min-height: 32px; padding-block: 4px; }
+}
+
+@media (max-width: 820px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "playback" "dish" "summary" "settings"; }
+  .transport { grid-template-columns: auto minmax(0, 1fr); }
+  .transport-actions { display: flex; flex-wrap: wrap; }
+  .transport-actions button { padding-inline: 9px; }
+  .run-status { display: grid; justify-items: end; text-align: end; }
+  .transport-timing { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  main { padding-top: 10px; }
+  .site-header { gap: 8px; }
+  .page-identity { gap: 8px; }
+  .brand { font-size: 1rem; }
+  .brand::before { margin-right: 6px; }
+  .mode-title { padding-inline-start: 8px; font-size: .75rem; }
+  nav { gap: 10px; font-size: .78rem; }
+  .legend { gap: 7px; font-size: .67rem; }
+  .speed { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+}
+
+@media (max-width: 560px) and (max-height: 600px) {
+  main { padding-top: 8px; }
+  .workspace, .lab-column { gap: 8px; }
+  #dish { height: 130px; }
+  #history { height: 116px; }
+}
+
+@media (max-width: 360px) {
+  .mode-title { white-space: normal; }
+}
+
+.factor-controls { padding: 0 9px 10px; }
+.factor-controls select { margin-top: 3px; padding-inline: 5px; }
+.factor-controls table { width: 100%; table-layout: fixed; border-spacing: 3px; }
+.factor-controls th { font-size: .73rem; font-weight: 500; color: var(--muted); }
+.factor-controls th:first-child { width: 58px; text-align: left; }
+#setup .factor-controls input { min-width: 0; padding: 5px 2px; margin: 0; text-align: center; font-family: var(--mono); }
+.factor-controls input::-webkit-inner-spin-button { appearance: none; }
+#factor-mode, #factor-warning { margin: 0 12px 8px; }
+#factor-readings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 821px) and (max-width: 1100px) {
+  .factor-controls { padding-inline: 3px; }
+  .factor-controls th:first-child { width: 46px; }
+  .factor-controls th { font-size: .66rem; }
+  .factor-controls table { border-spacing: 1px; }
+  #setup .factor-controls input { font-size: .74rem; padding-inline: 0; }
+}
+
+/* The map uses physical units at every zoom level. */
+#dish {border-radius:0;}
+.map-bar {display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;border-top:1px solid var(--line);padding:7px 12px;}
+.map-bar label {display:flex;align-items:center;gap:5px;font-size:.81rem;color:var(--text);cursor:pointer;}
+.map-bar input {margin:0;min-height:0;accent-color:var(--mint);}
+.map-bar select,.map-bar button {font-size:.77rem;min-height:28px;padding:3px 7px;}
+.map-bar button {margin-left:auto;}
+#map-tip {color:#b6cdc0;font: .74rem/1.35 var(--mono);padding:0 12px 9px;white-space:pre-wrap;}
+.window {margin:0 10px 10px;}
+#setup .form-actions button {flex-grow:1;}
+#entity-address {color:#8be3ff;}
+.run-actions button {width:100%;}
+.run-actions {margin-bottom:5px;}
+@media (min-width:821px) and (min-height:580px) {
+  .lab-column {grid-template-rows:minmax(0,1fr) clamp(176px,26dvh,275px);}
+}
+@media (max-width:820px) {
+  #dish {height:min(87vw,62dvh);}
+  .map-bar {gap:6px 12px;}
+}
+@media (max-width:560px) {
+  .map-bar {gap:6px 9px;}
+  #map-tip {font-size:.68rem;}
+  .map-bar label {font-size:.74rem;}
+  #history {height:175px;}
+}
+@media (max-width:560px) {
+  .site-header > .version {text-align:right;font-size:.65rem;}
+  .map-bar label[for="zoom"] {margin-right:0;}
+  .map-bar button {margin-left:0;}
+}
+@media (min-width:821px) and (max-width:1070px) {
+  .transport-actions {grid-template-columns:1fr 1fr;}
+  .transport-actions button:last-child {grid-column:span 2;}
+  .speed {grid-template-columns:1fr;gap:2px;}
+  .transport-timing {grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;}
+  .map-bar {gap:5px 8px;padding:5px 8px;}
+  .map-bar label {font-size:.72rem;}
+  .panel-heading {min-height:40px;gap:4px;}
+  .history select {max-width:60%;}
+}
+</style>
+  <script type="module">
+"use strict";
+const m1 = (()=>{
+// Each factor is 1 + a nonnegative response strength. The four strengths
+// have no target values or ratios. Only a parent's own rectangle is needed.
+const factorKeys = ["widenHeight", "widenWidth", "tightenHeight", "tightenWidth"];
+
+function initialFactors(settings) {
+  return Object.fromEntries(factorKeys.map(key => [key, settings[key]]));
+}
+
+function inheritFactors(parent, {height, width}, mode, random) {
+  const child = {...parent};
+  for (const key of factorKeys) {
+    const strength = parent[key] - 1;
+    if (strength === 0 || (height < 1 && random.unit() >= height)) continue;
+    if (mode === "retention") {
+      // The reciprocal of the factor is the fraction kept when dividing.
+      // Draw uniformly from the valid part of its relative mutation interval.
+      const low = Math.max(0, 1 - width) / parent[key];
+      const high = Math.min(1, (1 + width) / parent[key]);
+      const retained = low + (high - low) * (1 - random.unit());
+      child[key] = Math.min(Number.MAX_VALUE, Math.max(1 + Number.EPSILON, 1 / retained));
+      continue;
+    }
+    const u = 2 * random.unit() - 1;
+    // Both kernels have the same maximum increase. Relative changes reflect
+    // negative strengths. Log changes give reciprocal multipliers for ±u.
+    const multiplier = mode === "relative" ? Math.abs(1 + u * width) : Math.exp(u * Math.log1p(width));
+    // Keep an enabled response representable. Exactly 1 is reserved for an
+    // intentionally disabled response in the starting configuration.
+    child[key] = Math.min(Number.MAX_VALUE, Math.max(1 + Number.EPSILON, 1 + strength * multiplier));
+  }
+  return child;
+}
+
+function factorMedians(entities) {
+  if (!entities.length || !entities[0].factors) return null;
+  const mid = Math.floor(entities.length / 2);
+  return Object.fromEntries(factorKeys.map(key => {
+    const ordered = entities.map(e => e.factors[key]).sort((a, b) => a - b);
+    const median = ordered.length % 2 ? ordered[mid] : ordered[mid-1] + (ordered[mid] - ordered[mid-1]) / 2;
+    return [key, median];
+  }));
+}
+
+return {factorKeys,initialFactors,inheritFactors,factorMedians};
+})();
+const m2 = (()=>{
+const SAMPLE_LIMIT = 2048;
+const CURVE_STEPS = 160;
+
+function sortedQuantile(sorted, probability) {
+  return sorted[Math.floor((sorted.length - 1) * probability)];
+}
+
+function attemptProbability({b, wE}, energy) {
+  const product = wE * energy;
+  const logit = Number.isFinite(product) ? b + product : (wE + b / energy) * energy;
+  const odds = Math.exp(-Math.abs(logit));
+  return (logit < 0 ? odds : 1) / (1 + odds);
+}
+
+function roundedCeiling(target) {
+  const scale = 10 ** Math.floor(Math.log10(target));
+  const multiple = [1, 2, 2.5, 4, 5, 8, 10].find(value => value >= target / scale) ?? 10;
+  return Math.min(Number.MAX_VALUE, Math.max(target, multiple * scale));
+}
+
+function reproductionProfile(entities, fee) {
+  if (!entities.length) return null;
+  const sampled = Math.min(entities.length, SAMPLE_LIMIT);
+  const sample = sampled === entities.length ? entities : Array.from({length: sampled}, (_, index) =>
+    entities[Math.floor((index + 0.5) * entities.length / sampled)]);
+  const energies = sample.map(entity => entity.energy).sort((a, b) => a - b);
+  const midpoints = sample.map(({genes}) => -genes.b / genes.wE)
+    .filter(value => Number.isFinite(value) && value >= 0).sort((a, b) => a - b);
+  const medianMidpoint = midpoints.length * 2 >= sampled ? sortedQuantile(midpoints, 0.5) : 0;
+  const upper = roundedCeiling(Math.max(
+    1,
+    Math.min(Number.MAX_VALUE, 2 * fee),
+    Math.min(Number.MAX_VALUE, 1.25 * sortedQuantile(energies, 0.9)),
+    Math.min(Number.MAX_VALUE, 1.5 * medianMidpoint),
+  ));
+  const probabilities = new Float64Array(sampled);
+  const points = [];
+  for (let step = 0; step <= CURVE_STEPS; step++) {
+    const energy = upper * (step / CURVE_STEPS);
+    let sum = 0;
+    for (let i = 0; i < sampled; i++) {
+      const probability = attemptProbability(sample[i].genes, energy);
+      sum += probability;
+      probabilities[i] = probability;
+    }
+    probabilities.sort();
+    points.push({
+      energy, mean: sum / sampled,
+      low: sortedQuantile(probabilities, 0.1), high: sortedQuantile(probabilities, 0.9),
+    });
+  }
+  return {fee, upper, sampled, points};
+}
+
+return {reproductionProfile};
+})();
+const m5 = {"schemaVersion":7,"setup":{"radius":10,"density":1,"founders":30,"initialMass":10,"initialEnergy":40,"initialFood":0,"biasLow":-3,"biasHigh":-1.5,"weightRange":5},"params":{"foodSupply":122,"pelletCount":244,"leap":0.5,"energyPerFood":1,"foodPerMass":1,"energyCapacity":8,"persistence":0.15,"connectionCost":0.01,"failedAttemptFraction":0.01,"growthProbability":0.15,"growthFraction":0.1,"growthSpread":0.2,"reproductionCost":2,"divisionLoss":0.1,"offspringShare":0.5,"suddenDeath":0.008},"mutation":{"height":0.55,"width":2,"minHeight":0.001,"minWidth":0.3,"factorInheritance":"fixed","widenHeight":1.1,"widenWidth":1.1,"tightenHeight":1.1,"tightenWidth":1.1,"tightening":"daughter-only"}};
+const m4 = (()=>{
+const {factorKeys} = m1;
+const defaults = m5;
+
+const SCHEMA_VERSION = defaults.schemaVersion;
+function record(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError(label + " must be an object.");
+  return value;
+}
+function keys(value, allowed, label) {
+  for (const key of Object.keys(record(value, label))) if (!allowed.includes(key)) throw new TypeError("Unknown " + label + " setting: " + key);
+}
+function overlay(base, changes, label) {
+  keys(changes, Object.keys(base), label);
+  for (const [key, value] of Object.entries(changes)) {
+    if (typeof value !== typeof base[key] || (typeof value === "number" && !Number.isFinite(value))) throw new TypeError(label + "." + key + " has an invalid value.");
+  }
+  return {...base, ...changes};
+}
+function fraction(x) { return x >= 0 && x <= 1; }
+function count(x) { return Number.isSafeInteger(x) && x >= 0; }
+function settingsFor(input = {}) {
+  record(input, "settings");
+  let source = input;
+  if (Object.hasOwn(input, "format")) {
+    keys(input, ["format", "version", "name", "settings"], "preset");
+    if (input.format !== "evo-dish-continuous-preset" || input.version !== SCHEMA_VERSION)
+      throw new Error("Choose a continuous-space Evoset v7. Use the hex engine for older files.");
+    source = record(input.settings, "preset settings");
+    if (!["setup","params","mutation"].every(key => Object.hasOwn(source,key)))
+      throw new Error("A preset requires setup, params and mutation.");
+  }
+  if (Object.hasOwn(source, "schemaVersion") && source.schemaVersion !== SCHEMA_VERSION)
+    throw new Error("Unsupported settings version. Choose a continuous-space v7 file.");
+  keys(source, ["schemaVersion", "setup", "params", "mutation"], "model");
+  const setup = overlay(defaults.setup, source.setup === undefined ? {} : source.setup, "setup");
+  const params = overlay(defaults.params, source.params === undefined ? {} : source.params, "params");
+  const mutation = overlay(defaults.mutation, source.mutation === undefined ? {} : source.mutation, "mutation");
+  if (!(setup.radius > 0 && Number.isFinite(setup.radius**2) && setup.radius**2 > 0 && setup.density > 0)
+    || !count(setup.founders) || !(count(params.pelletCount) && params.pelletCount > 0))
+    throw new RangeError("Use positive radius and density, a positive whole pellet count and a nonnegative whole founder count.");
+  if (setup.initialMass * 0.01 <= 0 || setup.initialEnergy < 0 || setup.initialFood < 0 || setup.weightRange < 0 || setup.biasLow > setup.biasHigh) throw new RangeError("Invalid founder mass, resources or gene ranges.");
+  if (Object.values(params).some(value => typeof value === "number" && value < 0) || params.energyPerFood <= 0) throw new RangeError("Physical parameters must be nonnegative and energyPerFood must be positive.");
+  for (const key of ["failedAttemptFraction", "growthProbability", "growthFraction", "divisionLoss", "suddenDeath"]) if (!fraction(params[key])) throw new RangeError(key + " must lie between 0 and 1.");
+  if (params.offspringShare <= 0 || params.offspringShare >= 1) throw new RangeError("offspringShare must lie strictly between 0 and 1.");
+  const {height, width, minHeight, minWidth, tightening} = mutation;
+  if (height <= 0 || !fraction(height) || width <= 0) {
+    throw new RangeError("Mutation requires 0 < height <= 1 and width > 0.");
+  }
+  if (!["fixed", "relative", "log", "retention"].includes(mutation.factorInheritance)) {
+    throw new RangeError('Use "fixed", "relative", "log" or "retention" for mutation.factorInheritance.');
+  }
+  for (const key of factorKeys) {
+    if (mutation[key] < 1) throw new RangeError("mutation." + key + " must be at least 1.");
+  }
+  if (!fraction(minHeight) || minWidth < 0) {
+    throw new RangeError("Mutation minHeight must be between 0 and 1 and minWidth must be nonnegative.");
+  }
+  if (tightening !== "daughter-only" && tightening !== "shared") {
+    throw new RangeError('Use "daughter-only" or "shared" for mutation.tightening.');
+  }
+  return {schemaVersion: SCHEMA_VERSION, setup, params, mutation};
+}
+// File inputs must identify their semantics explicitly. In-memory partial options
+// use the current schema. Never reinterpret an unversioned historical file.
+function settingsFromFile(input) {
+  record(input, "settings file");
+  if (!Object.hasOwn(input, "format") && input.schemaVersion !== SCHEMA_VERSION)
+    throw new Error("Choose continuous-space settings v7. Hex files belong to the hex engine.");
+  return settingsFor(input);
+}
+
+
+return {settingsFor,settingsFromFile};
+})();
+const m3 = (()=>{
+const {factorKeys} = m1;
+const {settingsFor, settingsFromFile} = m4;
+
+const STORAGE_KEY = "evo-dish.continuous-presets.v1";
+const GROUPS = [
+  ["Dish geometry", "setup", [
+    ["radius", "Dish radius", "length", 0],
+    ["density", "Body density", "mass / volume", 0],
+  ]],
+  ["Environment", "params", [
+    ["foodSupply", "Food supply", "F / tick", 0],
+    ["pelletCount", "New pellets", "per tick", 1, undefined, 1],
+    ["leap", "Stirring distance", "per tick", 0],
+    ["suddenDeath", "Sudden death probability", "per tick", 0, 1],
+  ]],
+  ["Metabolism", "params", [
+    ["energyPerFood", "Energy per food", "E/F", 0],
+    ["foodPerMass", "Food per mass", "F/M", 0],
+    ["energyCapacity", "Energy capacity", "E/M", 0],
+    ["persistence", "Persistence cost", "E/M/tick", 0],
+    ["connectionCost", "Connection maintenance", "E/tick", 0],
+    ["failedAttemptFraction", "Failed-attempt fee fraction", "", 0, 1],
+  ]],
+  ["Growth and reproduction", "params", [
+    ["growthProbability", "Growth probability", "per eligible tick", 0, 1],
+    ["growthFraction", "Mass growth fraction", "", 0, 1],
+    ["growthSpread", "Growth energy surcharge", "fraction", 0],
+    ["reproductionCost", "Reproduction cost", "E", 0],
+    ["divisionLoss", "Division mass loss", "fraction", 0, 1],
+    ["offspringShare", "Daughter share", "fraction", 0, 1],
+  ]],
+  ["Founders and initial setup", "setup", [
+    ["founders", "Founders", "", 0, undefined, 1],
+    ["initialMass", "Founder mass", "M", 0],
+    ["initialEnergy", "Founder energy", "E", 0],
+    ["initialFood", "Starting food", "F total", 0],
+    ["biasLow", "Bias lower bound"],
+    ["biasHigh", "Bias upper bound"],
+    ["weightRange", "Founder energy weight range", "±", 0],
+  ]],
+  ["Inheritance", "mutation", [
+    ["height", "Initial error chance", "", 0, 1],
+    ["width", "Initial step half-width", "", 0],
+    ["minHeight", "Minimum height", "error probability", 0, 1],
+    ["minWidth", "Minimum width", "relative step half-width", 0],
+  ]],
+];
+
+const byId = id => document.getElementById(id);
+const defaults = settingsFor();
+const presets = byId("preset");
+const remove = byId("remove-preset");
+const seed = byId("seed");
+const dialog = byId("preset-dialog");
+const notes = byId("settings-note");
+const fields = Object.fromEntries(["setup", "params", "mutation"].map(key => [key, new Map()]));
+const saved = new Map();
+const liveTimers = new Map();
+
+function cancelEdit(input) {
+  clearTimeout(liveTimers.get(input));
+  liveTimers.delete(input);
+}
+
+function cancelScheduled() {
+  for (const timer of liveTimers.values()) clearTimeout(timer);
+  liveTimers.clear();
+}
+
+function note(message, error = false) {
+  notes.textContent = message;
+  notes.classList.toggle("error", error);
+}
+
+function explainFactors() {
+  const mode = byId("factorInheritance").value;
+  const notes = {
+    fixed: "Failure multiplies one axis. Success divides one axis. Set a factor to 1 to disable that response.",
+    relative: "Daughters inherit four factors. Copying errors change each factor’s distance from 1 by a relative step. A starting value of 1 stays fixed.",
+    retention: "Daughters inherit four factors. Copying errors vary the reciprocal of each factor within the valid interval from 0 to 1. A starting value of 1 stays fixed.",
+    log: "Daughters inherit four factors. Opposite steps multiply or divide the distance from 1 by the same amount. A starting value of 1 stays fixed.",
+  };
+  byId("factor-note").textContent = notes[mode];
+}
+
+function mountGroups(onLiveEdit) {
+  for (const key of ["factorInheritance", ...factorKeys]) {
+    const input = byId(key);
+    input.name = "mutation." + key;
+    fields.mutation.set(key, input);
+  }
+  byId("factorInheritance").addEventListener("change", explainFactors);
+  const groups = byId("parameter-groups");
+  for (const [title, section, definitions] of GROUPS) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = title;
+    if (section === "params") {
+      const scope = document.createElement("span");
+      scope.className = "version";
+      scope.textContent = " · Live";
+      summary.append(scope);
+    }
+    const container = document.createElement("div");
+    container.className = "parameter-fields";
+    for (const [key, label, unit, min, max, step = "any"] of definitions) {
+      const row = document.createElement("label");
+      row.textContent = label;
+      if (unit) {
+        const small = document.createElement("small");
+        small.textContent = unit;
+        row.append(small);
+      }
+      const input = document.createElement("input");
+      input.type = "number";
+      input.id = key;
+      input.name = section + "." + key;
+      input.required = true;
+      input.step = step;
+      if (min !== undefined) input.min = min;
+      if (max !== undefined) input.max = max;
+      row.append(input);
+      container.append(row);
+      fields[section].set(key, input);
+    }
+    if (section === "mutation") {
+      const row = document.createElement("label");
+      row.textContent = "Tighten after success";
+      const select = document.createElement("select");
+      select.id = "tightening";
+      select.add(new Option("Daughter only", "daughter-only"));
+      select.add(new Option("Parent and daughter", "shared"));
+      fields.mutation.set("tightening", select);
+      row.append(select);
+      container.append(row);
+    }
+    details.append(summary, container);
+    if (title === "Environment" || title === "Dish geometry") details.open = true;
+    groups.insertBefore(details, byId("factor-editor"));
+  }
+  const liveField = input => fields.params.get(input.id) === input;
+  function commit(input) {
+    cancelEdit(input);
+    try {
+      onLiveEdit({[input.id]: readField(input)});
+    } catch (error) {
+      note(error.message, true);
+    }
+  }
+
+  groups.addEventListener("input", ({target}) => {
+    selectPreset("");
+    if (!liveField(target)) return;
+    cancelEdit(target);
+    if (target.validity.valid) liveTimers.set(target, setTimeout(() => commit(target), 350));
+  });
+  groups.addEventListener("change", ({target}) => {
+    if (liveField(target)) commit(target);
+  });
+  groups.addEventListener("keydown", event => {
+    if (event.key === "Enter" && liveField(event.target)) {
+      event.preventDefault();
+      commit(event.target);
+    }
+  });
+}
+
+function selectPreset(value) {
+  presets.value = value;
+  remove.hidden = !value.startsWith("saved:");
+}
+
+function writeFields(settings) {
+  cancelScheduled();
+  for (const [section, entries] of Object.entries(fields)) {
+    for (const [key, input] of entries) input.value = settings[section][key];
+  }
+  explainFactors();
+}
+
+function readField(input) {
+  if (!input.validity.valid) {
+    input.closest("details").open = true;
+    input.reportValidity();
+    throw new Error("Check the value for " + (input.getAttribute("aria-label") ?? input.labels[0].firstChild.textContent).toLowerCase() + ".");
+  }
+  return input.type === "number" ? input.valueAsNumber : input.value;
+}
+
+function readSection(section) {
+  return Object.fromEntries(Array.from(fields[section], ([key, input]) => [key, readField(input)]));
+}
+
+function readSettings() {
+  return settingsFor({setup: readSection("setup"), params: readSection("params"), mutation: readSection("mutation")});
+}
+
+function readLiveSettings() {
+  return settingsFor({params: readSection("params")}).params;
+}
+
+function refreshPresetOptions() {
+  presets.querySelector("optgroup")?.remove();
+  if (!saved.size) return;
+  const group = document.createElement("optgroup");
+  group.label = "Saved in this browser";
+  for (const name of saved.keys()) group.append(new Option(name, "saved:" + name));
+  presets.append(group);
+}
+
+function persist(values) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(values)));
+  saved.clear();
+  for (const [key, value] of values) saved.set(key, value);
+  refreshPresetOptions();
+}
+
+function mountPresets() {
+  try {
+    const cache = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+    for (const [name, settings] of cache) {
+      if (typeof name === "string") saved.set(name, settingsFromFile(settings));
+    }
+  } catch {
+    note("The saved presets could not be read. You can still load and download settings files.", true);
+  }
+  refreshPresetOptions();
+  presets.addEventListener("change", () => {
+    const key = presets.value;
+    selectPreset(key);
+    if (!key) return;
+    if (key === "default") writeFields(defaults);
+    else if (key === "still") writeFields(settingsFor({params: {leap: 0}}));
+    else writeFields(saved.get(key.slice(6)));
+    note("Preset loaded. Apply all live values or start a new run.");
+  });
+  const input = byId("settings-file");
+  byId("import-settings").addEventListener("click", () => input.click());
+  input.addEventListener("change", async () => {
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    try {
+      writeFields(settingsFromFile(JSON.parse(await file.text())));
+      selectPreset("");
+      note("Settings loaded. Apply all live values or start a new run.");
+    } catch (error) {
+      note(error.message, true);
+    }
+  });
+
+  byId("save-preset").addEventListener("click", () => {
+    try {
+      readSettings();
+      byId("preset-form").reset();
+      byId("preset-error").textContent = "";
+      dialog.showModal();
+    } catch (error) {
+      note(error.message, true);
+    }
+  });
+  byId("cancel-preset").addEventListener("click", () => dialog.close());
+  byId("preset-form").addEventListener("submit", event => {
+    event.preventDefault();
+    try {
+      const name = byId("preset-name").value.trim();
+      if (!name || saved.has(name)) throw new Error("Enter a new preset name.");
+      const next = new Map(saved);
+      next.set(name, readSettings());
+      persist(next);
+      selectPreset("saved:" + name);
+      dialog.close();
+      note("Preset saved in this browser.");
+    } catch (error) {
+      byId("preset-error").textContent = error.message;
+    }
+  });
+  remove.addEventListener("click", () => {
+    const name = presets.value.slice(6);
+    if (!saved.has(name) || !confirm("Delete the preset “" + name + "” from this browser?")) return;
+    try {
+      const next = new Map(saved);
+      next.delete(name);
+      persist(next);
+      selectPreset("");
+      note("Preset deleted from this browser.");
+    } catch (error) {
+      note(error.message, true);
+    }
+  });
+}
+
+function mountEditor(onLiveEdit) {
+  mountGroups(onLiveEdit);
+  writeFields(defaults);
+  mountPresets();
+  return {
+    note, readSettings, readLiveSettings, cancelScheduled,
+    readSeed() {
+      if (!seed.reportValidity()) throw new Error("Enter a seed for the new run.");
+      return seed.value;
+    },
+    showLoaded(settings, text) {
+      writeFields(settings);
+      seed.value = text;
+      selectPreset("");
+    },
+  };
+}
+
+return {mountEditor};
+})();
+const m7 = (()=>{
+// Retained v0.7.0 generator and division checks.
+const UINT32 = 4294967296;
+
+function avalanche(value) {
+  value = Math.imul(value ^ (value >>> 16), 0x7feb352d);
+  value = Math.imul(value ^ (value >>> 15), 0x846ca68b);
+  return (value ^ (value >>> 16)) >>> 0;
+}
+
+class Random {
+  constructor() {
+    this.state = new Uint32Array(4);
+  }
+
+  reseed(globalSeed, salt) {
+    for (let i = 0; i < 4; i++) {
+      this.state[i] = avalanche((globalSeed[i] + salt[i] + Math.imul(i + 1, 0x9e3779b9)) >>> 0);
+    }
+    if (this.state.every(value => value === 0)) this.state[0] = 1;
+  }
+
+  word() {
+    const s = this.state;
+    const rotated = Math.imul(s[1], 5);
+    const result = Math.imul((rotated << 7) | (rotated >>> 25), 9);
+    const shift = s[1] << 9;
+    s[2] ^= s[0];
+    s[3] ^= s[1];
+    s[1] ^= s[2];
+    s[0] ^= s[3];
+    s[2] ^= shift;
+    s[3] = (s[3] << 11) | (s[3] >>> 21);
+    return result >>> 0;
+  }
+
+  unit() {
+    return ((this.word() >>> 5) * 67108864 + (this.word() >>> 6)) / 9007199254740992;
+  }
+
+  logUniform() {
+    // Leading zero words let very small probabilities remain sampleable.
+    let zeroWords = 0;
+    let high = this.word();
+    while (high === 0) {
+      zeroWords++;
+      high = this.word();
+    }
+    return Math.log((high + this.word() / UINT32) / UINT32) - zeroWords * 32 * Math.LN2;
+  }
+}
+
+function chooseActivity(logit, random, rareOdds = Math.exp(-Math.abs(logit))) {
+  const rare = random.unit() < rareOdds / (1 + rareOdds);
+  return logit < 0 ? rare : !rare;
+}
+
+function fits(amount, capacity) {
+  return Number.isFinite(amount) && (amount <= capacity || amount - capacity <= 4 * Number.EPSILON * amount);
+}
+
+
+
+return {Random,chooseActivity,fits};
+})();
+const m8 = (()=>{
+function pickAxis(random) {
+  return random.unit() < 0.5 ? "height" : "width";
+}
+
+function adjust(rectangle, axis, settings, success, stats, factors) {
+  const value = rectangle[axis];
+  const {minHeight, minWidth} = settings;
+  const factor = success
+    ? (axis === "height" ? factors.tightenHeight : factors.tightenWidth)
+    : (axis === "height" ? factors.widenHeight : factors.widenWidth);
+  if (factor === 1) return {...rectangle};
+  const next = success ? value / factor : value * factor;
+  const ceiling = axis === "height" ? 1 : Number.MAX_VALUE;
+  const floor = axis === "height" ? minHeight : minWidth;
+  if (!success && axis === "height" && next >= 1) stats.heightSaturations++;
+  if (next === 0 || (next === value && (success || value !== ceiling)) ||
+      (axis === "width" && !Number.isFinite(next))) stats.mutationRangeLimits++;
+  return {...rectangle, [axis]: Math.max(Number.MIN_VALUE, floor, Math.min(ceiling, next))};
+}
+
+function displace(value, width, random, stats) {
+  const updated = value * (1 + (2 * random.unit() - 1) * width);
+  if (Number.isFinite(updated)) return updated;
+  // Resample from the representable portion of the multiplier interval.
+  stats.copyRangeResamples++;
+  const bound = Number.MAX_VALUE / Math.abs(value);
+  const low = Math.max(1 - width, -bound);
+  const high = Math.min(1 + width, bound);
+  const u = random.unit();
+  const finite = value * ((1 - u) * low + u * high);
+  return Number.isFinite(finite) ? finite : Math.sign(finite) * Number.MAX_VALUE;
+}
+
+function copyGenome(genes, {height, width}, random, stats) {
+  const copy = {...genes};
+  for (const [name, value] of Object.entries(genes)) {
+    stats.coefficientCopies++;
+    if (value === 0) continue;
+    stats.eligibleCopies++;
+    if (height === 1 || random.unit() < height) {
+      copy[name] = displace(value, width, random, stats);
+      stats.errorDraws++;
+      if (copy[name] !== value) stats.mutations++;
+    }
+  }
+  return copy;
+}
+
+function reproduce(genes, rectangle, settings, success, random, stats, factors = settings) {
+  const axis = pickAxis(random);
+  const adjusted = adjust(rectangle, axis, settings, success, stats, factors);
+  const parentRectangle = !success || settings.tightening === "shared" ? adjusted : rectangle;
+  if (!success) {
+    stats[axis === "height" ? "heightWidenings" : "widthWidenings"]++;
+    return {axis, parentRectangle};
+  }
+
+  stats[axis === "height" ? "heightTightenings" : "widthTightenings"]++;
+  const childGenes = copyGenome(genes, rectangle, random, stats);
+  return {axis, parentRectangle, childRectangle: adjusted, childGenes};
+}
+
+return {reproduce};
+})();
+const m9 = (()=>{
+// Geometry in world units. The grid below is only a search index.
+const TAU = 2 * Math.PI;
+function reach(mass, density) {
+  const r = Math.cbrt((3 / (4 * Math.PI)) * mass / density);
+  if (!(r > 0) || !Number.isFinite(r)) throw new RangeError("Body radius outside numerical range.");
+  return r;
+}
+
+function inside(x, y, radius) {
+  return x*x + y*y <= radius*radius;
+}
+
+function uniformPoint(radius, random) {
+  const d = radius * Math.sqrt(random.unit());
+  const a = TAU * random.unit();
+  return {x: d * Math.cos(a), y: d * Math.sin(a)};
+}
+
+// The smaller of the two discs makes rejection efficient even at the wall.
+// A projected or clamped deposit would spuriously concentrate food on the rim.
+function location(radius, region, random) {
+  if (!region) return uniformPoint(radius, random);
+  const {x, y, r} = region;
+  if (r >= radius) {
+    for (;;) {
+      const p = uniformPoint(radius, random);
+      if (inside(p.x-x, p.y-y, r)) return p;
+    }
+  }
+  for (;;) {
+    const p = uniformPoint(r, random);
+    p.x += x;
+    p.y += y;
+    if (inside(p.x, p.y, radius)) return p;
+  }
+}
+
+// Move only to the first outward intersection. The second form of the
+// quadratic avoids cancellation on short outward trips near the rim.
+function displace(body, heading, distance, radius) {
+  if (!distance) return false;
+  const dx = Math.cos(heading), dy = Math.sin(heading);
+  const {x, y} = body;
+  let nx = x + dx * distance, ny = y + dy * distance;
+  const hit = !inside(nx, ny, radius);
+  if (hit) {
+    const dot = x * dx + y * dy;
+    const c = Math.max(0, radius*radius - (x*x+y*y));
+    const root = Math.sqrt(dot*dot + c);
+    const t = dot > 0 ? c / (dot + root) : root - dot;
+    nx = x + t * dx;
+    ny = y + t * dy;
+    if (!inside(nx, ny, radius)) {
+      const k = (1 - 2*Number.EPSILON) * radius / Math.hypot(nx,ny);
+      nx *= k;
+      ny *= k;
+    }
+  }
+  body.x = nx;
+  body.y = ny;
+  return hit;
+}
+
+function depositFood(pellets, amount, region, settings, random) {
+  if (amount === 0) return 0;
+  if (!(amount > 0 && Number.isFinite(amount))) throw new RangeError("Invalid food amount.");
+  const {foodSupply, pelletCount} = settings.params;
+  const count = amount === foodSupply ? pelletCount :
+    foodSupply ? Math.max(1, Math.ceil(amount / foodSupply * pelletCount)) : 1;
+  const piece = amount / count;
+  if (!(piece > 0) || !Number.isSafeInteger(count) || count > 0xffffffff - pellets.length)
+    throw new RangeError("The chosen pellet size cannot represent this deposit.");
+  // Give the final pellet the residual. No fractional mass waits off the dish.
+  for (let i=0; i<count; i++) {
+    const p = location(settings.setup.radius, region, random);
+    p.food = i === count-1 ? amount - i * piece : piece;
+    pellets.push(p);
+  }
+  return count;
+}
+
+class PelletIndex {
+  constructor(radius, pellets) {
+    this.radius = radius;
+    this.side = Math.max(1, Math.min(128, Math.ceil(Math.sqrt(pellets.length/3))));
+    this.scale = this.side / (2 * radius);
+    this.bins = new Array(this.side*this.side);
+    for (const p of pellets) {
+      const key = this.bin(p.y) * this.side + this.bin(p.x);
+      (this.bins[key] ??= []).push(p);
+    }
+  }
+  bin(x) {
+    return Math.min(this.side - 1, Math.max(0, Math.floor((x+this.radius)*this.scale)));
+  }
+  within(x,y,r) {
+    const out = [];
+    const x0=this.bin(x-r), x1=this.bin(x+r), y0=this.bin(y-r), y1=this.bin(y+r);
+    for (let j=y0; j<=y1; j++) for (let i=x0; i<=x1; i++) {
+      const bin = this.bins[j*this.side+i];
+      if (bin) for (const p of bin) {
+        if (p.food > 0 && inside(x-p.x, y-p.y, r)) out.push(p);
+      }
+    }
+    return out;
+  }
+}
+
+// The feeding footprint is immutable during feeding. Choose among pellets
+// uniformly, even when their remaining values differ. Lazily remove depleted
+// candidates by swapping with the last one and drawing again.
+function choose(pool, random) {
+  while (pool.length) {
+    const i = pool.length === 1 ? 0 : Math.floor(random.unit()*pool.length);
+    const p = pool[i];
+    if (p.food > 0) return p;
+    pool[i] = pool[pool.length-1];
+    pool.pop();
+  }
+}
+
+function feed(entities, pellets, settings, random) {
+  const {energyCapacity, energyPerFood} = settings.params;
+  const counts = {foodConsumed:0, fed:0, contestedClaims:0, feedingRounds:0};
+  if (!entities.length || !pellets.length) return counts;
+  const index = new PelletIndex(settings.setup.radius, pellets);
+  const active = [];
+  for (const body of entities) {
+    const capacity = energyCapacity*body.mass;
+    if (body.energy >= capacity) continue;
+    const pool = index.within(body.x, body.y, body.r);
+    if (pool.length) active.push({body, capacity, pool});
+  }
+  // Random choices follow ID order, never the order of the spatial buckets.
+  active.sort((a,b) => a.body.id - b.body.id);
+  counts.fed = active.length;
+  const claims = new Map();
+  while (active.length) {
+    let n=0;
+    for (const a of active) {
+      if (a.body.energy >= a.capacity) continue;
+      const p = choose(a.pool, random);
+      if (!p) continue;
+      active[n++] = a;
+      const group = claims.get(p);
+      if (group) group.push(a);
+      else claims.set(p,[a]);
+    }
+    active.length = n;
+    if (!n) break;
+    counts.feedingRounds++;
+    for (const [p,group] of claims) {
+      const offer = p.food / group.length;
+      if (offer === 0) throw new RangeError("A pellet share is below numerical range.");
+      if (group.length > 1) counts.contestedClaims += group.length;
+      let unused = 0;
+      for (const {body,capacity} of group) {
+        const demand = (capacity-body.energy)/energyPerFood;
+        if (demand <= offer) {
+          body.energy = capacity;
+          unused += offer-demand;
+        } else {
+          body.energy = Math.min(capacity, body.energy + offer*energyPerFood);
+        }
+      }
+      // When nobody fills, unused is exactly zero. Otherwise at least one
+      // claimant filled. Thus no epsilon cutoff or step limit is needed.
+      const left = Math.min(p.food, unused);
+      counts.foodConsumed += p.food-left;
+      p.food = left;
+    }
+    claims.clear();
+  }
+  let n=0;
+  for (const p of pellets) if (p.food > 0) pellets[n++] = p;
+  pellets.length = n;
+  return counts;
+}
+
+return {reach,uniformPoint,displace,depositFood,PelletIndex,feed};
+})();
+const m6 = (()=>{
+const {initialFactors, inheritFactors, factorMedians} = m1;
+const {Random, chooseActivity, fits} = m7;
+const {settingsFor} = m4;
+const {reproduce} = m8;
+
+const {reach, uniformPoint, displace, depositFood, feed} = m9;
+
+const VERSION = "0.8.0";
+
+function counters() {
+  return {
+    reproductionAttempts: 0, births: 0, growthAttempts: 0, growths: 0,
+    suddenDeaths: 0, persistenceDeaths: 0, stirs: 0, wallHits: 0, fed: 0, contestedClaims: 0, feedingRounds: 0, mutations: 0,
+    foodProduced: 0, foodConsumed: 0, foodRecycled: 0,
+    coefficientCopies: 0, eligibleCopies: 0, errorDraws: 0,
+    heightWidenings: 0, widthWidenings: 0, heightTightenings: 0, widthTightenings: 0,
+    heightSaturations: 0, mutationRangeLimits: 0, copyRangeResamples: 0,
+  };
+}
+
+function draw(probability, random) {
+  return probability === 1 || (probability > 0 && random.unit() < probability);
+}
+
+function logit(b, wE, energy) {
+  const product = wE * energy;
+  return Number.isFinite(product) ? b + product : (wE + b / energy) * energy;
+}
+
+function failedAttempt(entity, fullCost, fraction) {
+  if (fraction > 0) entity.energy -= Math.min(entity.energy, fullCost * fraction);
+}
+
+function grow(entity, params, density) {
+  const gain = entity.mass * params.growthFraction;
+  const mass = entity.mass + gain;
+  const cost = gain * params.foodPerMass * params.energyPerFood * (1 + params.growthSpread);
+  if (mass === entity.mass || entity.energy < cost) {
+    failedAttempt(entity, cost, params.failedAttemptFraction);
+    return false;
+  }
+  if (!Number.isFinite(mass)) throw new RangeError("Body mass exceeds the numerical range.");
+  entity.mass = mass;
+  entity.r = reach(mass, density);
+  entity.energy -= cost;
+  return true;
+}
+
+class Simulation {
+  constructor({settings = {}, seed, digest, onAttempt}) {
+    this.settings = settingsFor(settings);
+    this.seed = seed;
+    this.onAttempt = onAttempt;
+    const bytes = new DataView(digest.buffer, digest.byteOffset, digest.byteLength);
+    const words = Array.from({length: 8}, (_, i) => bytes.getUint32(4 * i, true));
+    this.globalSeed = words.slice(0, 4);
+    this.tickSalt = new Uint32Array(4);
+    this.random = new Random();
+    this.random.reseed(this.globalSeed, this.tickSalt);
+    // Keep draws for factor inheritance separate from ecology and gene copying.
+    this.factorRandom = new Random();
+    this.factorRandom.reseed(this.globalSeed, words.slice(4));
+    this.saltStream = new Random();
+    this.saltStream.reseed(words.slice(4), this.tickSalt);
+    const setup = this.settings.setup;
+    this.tick = 0;
+    this.nextId = 1;
+    this.minMass = setup.initialMass * 0.01;
+    this.pellets = [];
+    this.releases = [];
+    this.entities = [];
+    this.makeFounders();
+    depositFood(this.pellets, setup.initialFood, null, this.settings, this.random);
+  }
+
+  entity(position, mass, energy, genes, mutation, parent) {
+    return {
+      id: this.nextId++, parentId: parent?.id ?? null, generation: parent ? parent.generation + 1 : 0,
+      bornAt: this.tick, x: position.x, y: position.y, mass,
+      r: reach(mass, this.settings.setup.density), energy, genes, mutation,
+    };
+  }
+
+  makeFounders() {
+    const {setup, params} = this.settings;
+    const {height, width, minHeight, minWidth} = this.settings.mutation;
+    const founderMutation = {height: Math.max(height, minHeight), width: Math.max(width, minWidth)};
+    const energy = Math.min(setup.initialEnergy, setup.initialMass * params.energyCapacity);
+    for (let i = 0; i < setup.founders; i++) {
+      const position = uniformPoint(setup.radius, this.random);
+      const u = this.random.unit();
+      const span = setup.biasHigh - setup.biasLow;
+      const weightDraw = 2 * this.random.unit() - 1;
+      const genes = {
+        b: Number.isFinite(span) ? setup.biasLow + u * span : (1 - u) * setup.biasLow + u * setup.biasHigh,
+        wE: setup.weightRange === 0 ? 0 : weightDraw * setup.weightRange,
+      };
+      const founder = this.entity(position, setup.initialMass, energy, genes, {...founderMutation});
+      if (this.settings.mutation.factorInheritance !== "fixed") founder.factors = initialFactors(this.settings.mutation);
+      this.entities.push(founder);
+    }
+  }
+
+  divide(entity, stats) {
+    const params = this.settings.params;
+    const lost = entity.mass * params.divisionLoss;
+    const remainingMass = entity.mass - lost;
+    const remainingEnergy = entity.energy - params.reproductionCost;
+    const childMass = remainingMass * params.offspringShare;
+    const parentMass = remainingMass - childMass;
+    const childEnergy = remainingEnergy * params.offspringShare;
+    const parentEnergy = remainingEnergy - childEnergy;
+    const success = remainingEnergy >= 0 && childMass >= this.minMass && parentMass >= this.minMass &&
+      fits(childEnergy, childMass * params.energyCapacity) && fits(parentEnergy, parentMass * params.energyCapacity);
+    const before = entity.mutation;
+    const {axis, parentRectangle, childRectangle, childGenes} =
+      reproduce(entity.genes, before, this.settings.mutation, success, this.random, stats, entity.factors);
+    entity.mutation = parentRectangle;
+
+    let child = null;
+    if (success) {
+      this.release(entity, lost); // pre-division footprint
+      entity.mass = parentMass;
+      entity.r = reach(parentMass, this.settings.setup.density);
+      entity.energy = parentEnergy;
+      child = this.entity(entity, childMass, childEnergy, childGenes, childRectangle, entity);
+      if (entity.factors) {
+        child.factors = inheritFactors(entity.factors, before, this.settings.mutation.factorInheritance, this.factorRandom);
+      }
+    } else {
+      failedAttempt(entity, params.reproductionCost, params.failedAttemptFraction);
+    }
+
+    if (this.onAttempt) {
+      this.onAttempt({
+        tick: this.tick, parentId: entity.id, generation: entity.generation, success, axis,
+        before: {...before}, after: {...parentRectangle},
+        ...(entity.factors && {parentFactors: {...entity.factors}, childFactors: child && {...child.factors}}),
+        child: child && {id: child.id, mutation: {...childRectangle}, copying: {...before}},
+      });
+    }
+    return child;
+  }
+
+
+  step() {
+    this.inTick = true;
+    this.tick++;
+    // The salt stream advances once per tick independently of the number of draws within a tick.
+    for (let i = 0; i < this.tickSalt.length; i++) this.tickSalt[i] = this.saltStream.word();
+    this.random.reseed(this.globalSeed, this.tickSalt);
+    const {params} = this.settings;
+    const stats = counters();
+
+    // 1. Sudden death.
+    const survivors = [];
+    for (const entity of this.entities) {
+      if (draw(params.suddenDeath, this.random)) {
+        stats.suddenDeaths++;
+        this.release(entity, entity.mass);
+      } else {
+        survivors.push(entity);
+      }
+    }
+
+    // 2. Passive stirring precedes the food supply. There is no voluntary motion.
+    if (params.leap > 0) for (const entity of survivors) {
+      const angle = 2 * Math.PI * this.random.unit();
+      if (displace(entity, angle, params.leap, this.settings.setup.radius)) stats.wallHits++;
+      stats.stirs++;
+    }
+
+    // 3. Persistent pellet income. 4. Simultaneous feeding.
+    depositFood(this.pellets, params.foodSupply, null, this.settings, this.random);
+    stats.foodProduced = params.foodSupply;
+    Object.assign(stats, feed(survivors, this.pellets, this.settings, this.random));
+
+    // 5. Persistence. Every adult maintains exactly one energy connection.
+    const adults = [];
+    for (const entity of survivors) {
+      const cost = params.persistence * entity.mass + params.connectionCost;
+      if (entity.energy < cost) {
+        this.release(entity, entity.mass);
+        stats.persistenceDeaths++;
+      } else {
+        entity.energy -= cost;
+        adults.push(entity);
+      }
+    }
+
+    // 6. Reproduction from current raw energy.
+    const newborns = [];
+    const growthCandidates = [];
+    for (const entity of adults) {
+      const z = logit(entity.genes.b, entity.genes.wE, entity.energy);
+      if (chooseActivity(z, this.random)) {
+        stats.reproductionAttempts++;
+        const child = this.divide(entity, stats);
+        if (child) {
+          newborns.push(child);
+          stats.births++;
+          continue;
+        }
+      }
+      growthCandidates.push(entity);
+    }
+
+    // 7. A failed or unselected reproduction leaves the adult eligible for growth.
+    for (const entity of growthCandidates) {
+      if (draw(params.growthProbability, this.random)) {
+        stats.growthAttempts++;
+        if (grow(entity, params, this.settings.setup.density)) stats.growths++;
+      }
+    }
+
+    // 8. Newborns and recycled mass enter after all actions.
+    for (const child of newborns) adults.push(child);
+    this.entities = adults;
+    for (const region of this.releases) {
+      const food = region.mass * params.foodPerMass;
+      depositFood(this.pellets, food, region, this.settings, this.random);
+      stats.foodRecycled += food;
+    }
+    this.releases.length = 0;
+    this.inTick = false;
+    return {tick: this.tick, population: adults.length, ...stats};
+  }
+
+  release({x,y,r}, mass) {
+    if (mass > 0) this.releases.push({x,y,r,mass});
+  }
+
+  get foodStock() {
+    let stock = 0;
+    for (const p of this.pellets) stock += p.food;
+    return stock;
+  }
+
+  // Tick-boundary checkpoints include all streams, even the one reseeded next tick.
+  checkpoint() {
+    if (this.inTick) throw new Error("Save only at a completed tick.");
+    return structuredClone({
+      engine: VERSION, tick:this.tick, nextId:this.nextId, seed:this.seed, settings:this.settings,
+      globalSeed:this.globalSeed, tickSalt:[...this.tickSalt], saltStream:[...this.saltStream.state],
+      random:[...this.random.state], factorRandom:[...this.factorRandom.state],
+      entities:this.entities, pellets:this.pellets,
+    });
+  }
+
+  restore(state) {
+    const validWords = a => Array.isArray(a) && a.length === 4 &&
+      a.every(v => Number.isInteger(v) && v >= 0 && v <= 0xffffffff);
+    const validRandom = a => validWords(a) && a.some(v=>v!==0);
+    if (this.inTick || state?.engine !== VERSION || state.seed !== this.seed ||
+        !Number.isSafeInteger(state.tick) || state.tick < 0 ||
+        !Number.isSafeInteger(state.nextId) || state.nextId < 1 ||
+        !validWords(state.globalSeed) || !state.globalSeed.every((v,i)=>v===this.globalSeed[i]) ||
+        !validWords(state.tickSalt) || !validRandom(state.saltStream) ||
+        !validRandom(state.random) || !validRandom(state.factorRandom) ||
+        !Array.isArray(state.pellets) || !Array.isArray(state.entities))
+      throw new Error("Invalid continuous-space checkpoint or seed.");
+    const settings = settingsFor(state.settings);
+    const {radius,density,initialMass} = settings.setup;
+    const validPoint = p => Number.isFinite(p?.x) && Number.isFinite(p?.y) &&
+      Math.hypot(p.x,p.y) <= radius*(1+4*Number.EPSILON);
+    let lastId=0;
+    for (const e of state.entities) {
+      if (!validPoint(e) || !Number.isSafeInteger(e.id) || e.id<=lastId || e.id>=state.nextId ||
+          !Number.isSafeInteger(e.generation) || e.generation < 0 ||
+          !(e.parentId === null || (Number.isSafeInteger(e.parentId) && e.parentId>0 && e.parentId<e.id)) ||
+          !Number.isSafeInteger(e.bornAt) || e.bornAt<0 || e.bornAt>state.tick ||
+          !Number.isFinite(e.mass) || e.mass < initialMass*.01 ||
+          !Number.isFinite(e.energy) || e.energy < 0 ||
+          !Number.isFinite(e.r) || Math.abs(e.r - reach(e.mass, density)) > 1e-14 * e.r ||
+          !Number.isFinite(e.genes?.b) || !Number.isFinite(e.genes?.wE) ||
+          Object.keys(e.genes).length!==2 || !(e.mutation?.height>0 && e.mutation.height<=1) ||
+          !Number.isFinite(e.mutation.width) || e.mutation.width<=0 ||
+          (settings.mutation.factorInheritance === "fixed" ? e.factors!==undefined :
+            !Object.keys(initialFactors(settings.mutation)).every(k=>Number.isFinite(e.factors?.[k]) && e.factors[k]>=1)))
+        throw new Error("Invalid checkpoint entity.");
+      lastId=e.id;
+    }
+    for (const p of state.pellets) {
+      if (!validPoint(p) || !Number.isFinite(p.food) || p.food<=0) throw new Error("Invalid checkpoint pellet.");
+    }
+    this.settings=settings;
+    this.minMass=initialMass*.01;
+    this.tick=state.tick;
+    this.nextId=state.nextId;
+    this.tickSalt.set(state.tickSalt);
+    for (const k of ["saltStream","random","factorRandom"]) this[k].state.set(state[k]);
+    this.entities=structuredClone(state.entities);
+    this.pellets=structuredClone(state.pellets);
+    this.releases=[];
+    return this;
+  }
+
+  populationSummary() {
+    const population = this.entities.length;
+    if (population === 0) return {population, meanMass: null, meanEnergy: null, meanBias: null, meanEnergyWeight: null, meanMutationHeight: null, meanMutationWidth: null};
+    let meanMass = 0, meanEnergy = 0, meanBias = 0, meanEnergyWeight = 0;
+    let meanMutationHeight = 0, meanMutationWidth = 0, seen = 0;
+    for (const entity of this.entities) {
+      meanMass += entity.mass / population;
+      meanEnergy += entity.energy / population;
+      meanBias += entity.genes.b / population;
+      meanEnergyWeight += entity.genes.wE / population;
+      seen++;
+      meanMutationHeight += (entity.mutation.height - meanMutationHeight) / seen;
+      meanMutationWidth += (entity.mutation.width - meanMutationWidth) / seen;
+    }
+    const summary = {population, meanMass, meanEnergy, meanBias, meanEnergyWeight, meanMutationHeight, meanMutationWidth};
+    if (this.entities[0].factors) summary.medianFactors = factorMedians(this.entities);
+    return summary;
+  }
+}
+
+
+
+return {Simulation,VERSION,counters};
+})();
+const m0 = (()=>{
+const {factorKeys} = m1;
+const {reproductionProfile} = m2;
+const {mountEditor} = m3;
+const {VERSION} = m6;
+
+const byId = id => document.getElementById(id);
+const play = byId("play");
+const step = byId("step");
+const reset = byId("reset");
+const start = byId("start");
+const apply = byId("apply");
+const download = byId("download");
+const speed = byId("speed");
+const refresh = byId("refresh");
+const pauseAt = byId("pause-at");
+const rate = byId("tps").querySelector("strong");
+const metric = byId("metric");
+const dish = byId("dish");
+const chart = byId("history");
+const status = byId("status");
+const entitySelect = byId("entity-select");
+const saveRun = byId("save-run");
+const loadRun = byId("load-run");
+const runFile = byId("run-file");
+const fileStatus = byId("file-status");
+const editor = mountEditor(tune);
+const worker = new Worker(URL.createObjectURL(new Blob(["\"use strict\";\nconst m2 = (()=>{\n// Each factor is 1 + a nonnegative response strength. The four strengths\n// have no target values or ratios. Only a parent's own rectangle is needed.\nconst factorKeys = [\"widenHeight\", \"widenWidth\", \"tightenHeight\", \"tightenWidth\"];\n\nfunction initialFactors(settings) {\n  return Object.fromEntries(factorKeys.map(key => [key, settings[key]]));\n}\n\nfunction inheritFactors(parent, {height, width}, mode, random) {\n  const child = {...parent};\n  for (const key of factorKeys) {\n    const strength = parent[key] - 1;\n    if (strength === 0 || (height \u003c 1 && random.unit() >= height)) continue;\n    if (mode === \"retention\") {\n      // The reciprocal of the factor is the fraction kept when dividing.\n      // Draw uniformly from the valid part of its relative mutation interval.\n      const low = Math.max(0, 1 - width) / parent[key];\n      const high = Math.min(1, (1 + width) / parent[key]);\n      const retained = low + (high - low) * (1 - random.unit());\n      child[key] = Math.min(Number.MAX_VALUE, Math.max(1 + Number.EPSILON, 1 / retained));\n      continue;\n    }\n    const u = 2 * random.unit() - 1;\n    // Both kernels have the same maximum increase. Relative changes reflect\n    // negative strengths. Log changes give reciprocal multipliers for ±u.\n    const multiplier = mode === \"relative\" ? Math.abs(1 + u * width) : Math.exp(u * Math.log1p(width));\n    // Keep an enabled response representable. Exactly 1 is reserved for an\n    // intentionally disabled response in the starting configuration.\n    child[key] = Math.min(Number.MAX_VALUE, Math.max(1 + Number.EPSILON, 1 + strength * multiplier));\n  }\n  return child;\n}\n\nfunction factorMedians(entities) {\n  if (!entities.length || !entities[0].factors) return null;\n  const mid = Math.floor(entities.length / 2);\n  return Object.fromEntries(factorKeys.map(key => {\n    const ordered = entities.map(e => e.factors[key]).sort((a, b) => a - b);\n    const median = ordered.length % 2 ? ordered[mid] : ordered[mid-1] + (ordered[mid] - ordered[mid-1]) / 2;\n    return [key, median];\n  }));\n}\n\nreturn {factorKeys,initialFactors,inheritFactors,factorMedians};\n})();\nconst m4 = (()=>{\n// Retained v0.7.0 generator and division checks.\nconst UINT32 = 4294967296;\n\nfunction avalanche(value) {\n  value = Math.imul(value ^ (value >>> 16), 0x7feb352d);\n  value = Math.imul(value ^ (value >>> 15), 0x846ca68b);\n  return (value ^ (value >>> 16)) >>> 0;\n}\n\nclass Random {\n  constructor() {\n    this.state = new Uint32Array(4);\n  }\n\n  reseed(globalSeed, salt) {\n    for (let i = 0; i \u003c 4; i++) {\n      this.state[i] = avalanche((globalSeed[i] + salt[i] + Math.imul(i + 1, 0x9e3779b9)) >>> 0);\n    }\n    if (this.state.every(value => value === 0)) this.state[0] = 1;\n  }\n\n  word() {\n    const s = this.state;\n    const rotated = Math.imul(s[1], 5);\n    const result = Math.imul((rotated \u003c\u003c 7) | (rotated >>> 25), 9);\n    const shift = s[1] \u003c\u003c 9;\n    s[2] ^= s[0];\n    s[3] ^= s[1];\n    s[1] ^= s[2];\n    s[0] ^= s[3];\n    s[2] ^= shift;\n    s[3] = (s[3] \u003c\u003c 11) | (s[3] >>> 21);\n    return result >>> 0;\n  }\n\n  unit() {\n    return ((this.word() >>> 5) * 67108864 + (this.word() >>> 6)) / 9007199254740992;\n  }\n\n  logUniform() {\n    // Leading zero words let very small probabilities remain sampleable.\n    let zeroWords = 0;\n    let high = this.word();\n    while (high === 0) {\n      zeroWords++;\n      high = this.word();\n    }\n    return Math.log((high + this.word() / UINT32) / UINT32) - zeroWords * 32 * Math.LN2;\n  }\n}\n\nfunction chooseActivity(logit, random, rareOdds = Math.exp(-Math.abs(logit))) {\n  const rare = random.unit() \u003c rareOdds / (1 + rareOdds);\n  return logit \u003c 0 ? rare : !rare;\n}\n\nfunction fits(amount, capacity) {\n  return Number.isFinite(amount) && (amount \u003c= capacity || amount - capacity \u003c= 4 * Number.EPSILON * amount);\n}\n\n\n\nreturn {Random,chooseActivity,fits};\n})();\nconst m6 = {\"schemaVersion\":7,\"setup\":{\"radius\":10,\"density\":1,\"founders\":30,\"initialMass\":10,\"initialEnergy\":40,\"initialFood\":0,\"biasLow\":-3,\"biasHigh\":-1.5,\"weightRange\":5},\"params\":{\"foodSupply\":122,\"pelletCount\":244,\"leap\":0.5,\"energyPerFood\":1,\"foodPerMass\":1,\"energyCapacity\":8,\"persistence\":0.15,\"connectionCost\":0.01,\"failedAttemptFraction\":0.01,\"growthProbability\":0.15,\"growthFraction\":0.1,\"growthSpread\":0.2,\"reproductionCost\":2,\"divisionLoss\":0.1,\"offspringShare\":0.5,\"suddenDeath\":0.008},\"mutation\":{\"height\":0.55,\"width\":2,\"minHeight\":0.001,\"minWidth\":0.3,\"factorInheritance\":\"fixed\",\"widenHeight\":1.1,\"widenWidth\":1.1,\"tightenHeight\":1.1,\"tightenWidth\":1.1,\"tightening\":\"daughter-only\"}};\nconst m5 = (()=>{\nconst {factorKeys} = m2;\nconst defaults = m6;\n\nconst SCHEMA_VERSION = defaults.schemaVersion;\nfunction record(value, label) {\n  if (!value || typeof value !== \"object\" || Array.isArray(value)) throw new TypeError(label + \" must be an object.\");\n  return value;\n}\nfunction keys(value, allowed, label) {\n  for (const key of Object.keys(record(value, label))) if (!allowed.includes(key)) throw new TypeError(\"Unknown \" + label + \" setting: \" + key);\n}\nfunction overlay(base, changes, label) {\n  keys(changes, Object.keys(base), label);\n  for (const [key, value] of Object.entries(changes)) {\n    if (typeof value !== typeof base[key] || (typeof value === \"number\" && !Number.isFinite(value))) throw new TypeError(label + \".\" + key + \" has an invalid value.\");\n  }\n  return {...base, ...changes};\n}\nfunction fraction(x) { return x >= 0 && x \u003c= 1; }\nfunction count(x) { return Number.isSafeInteger(x) && x >= 0; }\nfunction settingsFor(input = {}) {\n  record(input, \"settings\");\n  let source = input;\n  if (Object.hasOwn(input, \"format\")) {\n    keys(input, [\"format\", \"version\", \"name\", \"settings\"], \"preset\");\n    if (input.format !== \"evo-dish-continuous-preset\" || input.version !== SCHEMA_VERSION)\n      throw new Error(\"Choose a continuous-space Evoset v7. Use the hex engine for older files.\");\n    source = record(input.settings, \"preset settings\");\n    if (![\"setup\",\"params\",\"mutation\"].every(key => Object.hasOwn(source,key)))\n      throw new Error(\"A preset requires setup, params and mutation.\");\n  }\n  if (Object.hasOwn(source, \"schemaVersion\") && source.schemaVersion !== SCHEMA_VERSION)\n    throw new Error(\"Unsupported settings version. Choose a continuous-space v7 file.\");\n  keys(source, [\"schemaVersion\", \"setup\", \"params\", \"mutation\"], \"model\");\n  const setup = overlay(defaults.setup, source.setup === undefined ? {} : source.setup, \"setup\");\n  const params = overlay(defaults.params, source.params === undefined ? {} : source.params, \"params\");\n  const mutation = overlay(defaults.mutation, source.mutation === undefined ? {} : source.mutation, \"mutation\");\n  if (!(setup.radius > 0 && Number.isFinite(setup.radius**2) && setup.radius**2 > 0 && setup.density > 0)\n    || !count(setup.founders) || !(count(params.pelletCount) && params.pelletCount > 0))\n    throw new RangeError(\"Use positive radius and density, a positive whole pellet count and a nonnegative whole founder count.\");\n  if (setup.initialMass * 0.01 \u003c= 0 || setup.initialEnergy \u003c 0 || setup.initialFood \u003c 0 || setup.weightRange \u003c 0 || setup.biasLow > setup.biasHigh) throw new RangeError(\"Invalid founder mass, resources or gene ranges.\");\n  if (Object.values(params).some(value => typeof value === \"number\" && value \u003c 0) || params.energyPerFood \u003c= 0) throw new RangeError(\"Physical parameters must be nonnegative and energyPerFood must be positive.\");\n  for (const key of [\"failedAttemptFraction\", \"growthProbability\", \"growthFraction\", \"divisionLoss\", \"suddenDeath\"]) if (!fraction(params[key])) throw new RangeError(key + \" must lie between 0 and 1.\");\n  if (params.offspringShare \u003c= 0 || params.offspringShare >= 1) throw new RangeError(\"offspringShare must lie strictly between 0 and 1.\");\n  const {height, width, minHeight, minWidth, tightening} = mutation;\n  if (height \u003c= 0 || !fraction(height) || width \u003c= 0) {\n    throw new RangeError(\"Mutation requires 0 \u003c height \u003c= 1 and width > 0.\");\n  }\n  if (![\"fixed\", \"relative\", \"log\", \"retention\"].includes(mutation.factorInheritance)) {\n    throw new RangeError('Use \"fixed\", \"relative\", \"log\" or \"retention\" for mutation.factorInheritance.');\n  }\n  for (const key of factorKeys) {\n    if (mutation[key] \u003c 1) throw new RangeError(\"mutation.\" + key + \" must be at least 1.\");\n  }\n  if (!fraction(minHeight) || minWidth \u003c 0) {\n    throw new RangeError(\"Mutation minHeight must be between 0 and 1 and minWidth must be nonnegative.\");\n  }\n  if (tightening !== \"daughter-only\" && tightening !== \"shared\") {\n    throw new RangeError('Use \"daughter-only\" or \"shared\" for mutation.tightening.');\n  }\n  return {schemaVersion: SCHEMA_VERSION, setup, params, mutation};\n}\n// File inputs must identify their semantics explicitly. In-memory partial options\n// use the current schema. Never reinterpret an unversioned historical file.\nfunction settingsFromFile(input) {\n  record(input, \"settings file\");\n  if (!Object.hasOwn(input, \"format\") && input.schemaVersion !== SCHEMA_VERSION)\n    throw new Error(\"Choose continuous-space settings v7. Hex files belong to the hex engine.\");\n  return settingsFor(input);\n}\n\n\nreturn {settingsFor,settingsFromFile};\n})();\nconst m7 = (()=>{\nfunction pickAxis(random) {\n  return random.unit() \u003c 0.5 ? \"height\" : \"width\";\n}\n\nfunction adjust(rectangle, axis, settings, success, stats, factors) {\n  const value = rectangle[axis];\n  const {minHeight, minWidth} = settings;\n  const factor = success\n    ? (axis === \"height\" ? factors.tightenHeight : factors.tightenWidth)\n    : (axis === \"height\" ? factors.widenHeight : factors.widenWidth);\n  if (factor === 1) return {...rectangle};\n  const next = success ? value / factor : value * factor;\n  const ceiling = axis === \"height\" ? 1 : Number.MAX_VALUE;\n  const floor = axis === \"height\" ? minHeight : minWidth;\n  if (!success && axis === \"height\" && next >= 1) stats.heightSaturations++;\n  if (next === 0 || (next === value && (success || value !== ceiling)) ||\n      (axis === \"width\" && !Number.isFinite(next))) stats.mutationRangeLimits++;\n  return {...rectangle, [axis]: Math.max(Number.MIN_VALUE, floor, Math.min(ceiling, next))};\n}\n\nfunction displace(value, width, random, stats) {\n  const updated = value * (1 + (2 * random.unit() - 1) * width);\n  if (Number.isFinite(updated)) return updated;\n  // Resample from the representable portion of the multiplier interval.\n  stats.copyRangeResamples++;\n  const bound = Number.MAX_VALUE / Math.abs(value);\n  const low = Math.max(1 - width, -bound);\n  const high = Math.min(1 + width, bound);\n  const u = random.unit();\n  const finite = value * ((1 - u) * low + u * high);\n  return Number.isFinite(finite) ? finite : Math.sign(finite) * Number.MAX_VALUE;\n}\n\nfunction copyGenome(genes, {height, width}, random, stats) {\n  const copy = {...genes};\n  for (const [name, value] of Object.entries(genes)) {\n    stats.coefficientCopies++;\n    if (value === 0) continue;\n    stats.eligibleCopies++;\n    if (height === 1 || random.unit() \u003c height) {\n      copy[name] = displace(value, width, random, stats);\n      stats.errorDraws++;\n      if (copy[name] !== value) stats.mutations++;\n    }\n  }\n  return copy;\n}\n\nfunction reproduce(genes, rectangle, settings, success, random, stats, factors = settings) {\n  const axis = pickAxis(random);\n  const adjusted = adjust(rectangle, axis, settings, success, stats, factors);\n  const parentRectangle = !success || settings.tightening === \"shared\" ? adjusted : rectangle;\n  if (!success) {\n    stats[axis === \"height\" ? \"heightWidenings\" : \"widthWidenings\"]++;\n    return {axis, parentRectangle};\n  }\n\n  stats[axis === \"height\" ? \"heightTightenings\" : \"widthTightenings\"]++;\n  const childGenes = copyGenome(genes, rectangle, random, stats);\n  return {axis, parentRectangle, childRectangle: adjusted, childGenes};\n}\n\nreturn {reproduce};\n})();\nconst m8 = (()=>{\n// Geometry in world units. The grid below is only a search index.\nconst TAU = 2 * Math.PI;\nfunction reach(mass, density) {\n  const r = Math.cbrt((3 / (4 * Math.PI)) * mass / density);\n  if (!(r > 0) || !Number.isFinite(r)) throw new RangeError(\"Body radius outside numerical range.\");\n  return r;\n}\n\nfunction inside(x, y, radius) {\n  return x*x + y*y \u003c= radius*radius;\n}\n\nfunction uniformPoint(radius, random) {\n  const d = radius * Math.sqrt(random.unit());\n  const a = TAU * random.unit();\n  return {x: d * Math.cos(a), y: d * Math.sin(a)};\n}\n\n// The smaller of the two discs makes rejection efficient even at the wall.\n// A projected or clamped deposit would spuriously concentrate food on the rim.\nfunction location(radius, region, random) {\n  if (!region) return uniformPoint(radius, random);\n  const {x, y, r} = region;\n  if (r >= radius) {\n    for (;;) {\n      const p = uniformPoint(radius, random);\n      if (inside(p.x-x, p.y-y, r)) return p;\n    }\n  }\n  for (;;) {\n    const p = uniformPoint(r, random);\n    p.x += x;\n    p.y += y;\n    if (inside(p.x, p.y, radius)) return p;\n  }\n}\n\n// Move only to the first outward intersection. The second form of the\n// quadratic avoids cancellation on short outward trips near the rim.\nfunction displace(body, heading, distance, radius) {\n  if (!distance) return false;\n  const dx = Math.cos(heading), dy = Math.sin(heading);\n  const {x, y} = body;\n  let nx = x + dx * distance, ny = y + dy * distance;\n  const hit = !inside(nx, ny, radius);\n  if (hit) {\n    const dot = x * dx + y * dy;\n    const c = Math.max(0, radius*radius - (x*x+y*y));\n    const root = Math.sqrt(dot*dot + c);\n    const t = dot > 0 ? c / (dot + root) : root - dot;\n    nx = x + t * dx;\n    ny = y + t * dy;\n    if (!inside(nx, ny, radius)) {\n      const k = (1 - 2*Number.EPSILON) * radius / Math.hypot(nx,ny);\n      nx *= k;\n      ny *= k;\n    }\n  }\n  body.x = nx;\n  body.y = ny;\n  return hit;\n}\n\nfunction depositFood(pellets, amount, region, settings, random) {\n  if (amount === 0) return 0;\n  if (!(amount > 0 && Number.isFinite(amount))) throw new RangeError(\"Invalid food amount.\");\n  const {foodSupply, pelletCount} = settings.params;\n  const count = amount === foodSupply ? pelletCount :\n    foodSupply ? Math.max(1, Math.ceil(amount / foodSupply * pelletCount)) : 1;\n  const piece = amount / count;\n  if (!(piece > 0) || !Number.isSafeInteger(count) || count > 0xffffffff - pellets.length)\n    throw new RangeError(\"The chosen pellet size cannot represent this deposit.\");\n  // Give the final pellet the residual. No fractional mass waits off the dish.\n  for (let i=0; i\u003ccount; i++) {\n    const p = location(settings.setup.radius, region, random);\n    p.food = i === count-1 ? amount - i * piece : piece;\n    pellets.push(p);\n  }\n  return count;\n}\n\nclass PelletIndex {\n  constructor(radius, pellets) {\n    this.radius = radius;\n    this.side = Math.max(1, Math.min(128, Math.ceil(Math.sqrt(pellets.length/3))));\n    this.scale = this.side / (2 * radius);\n    this.bins = new Array(this.side*this.side);\n    for (const p of pellets) {\n      const key = this.bin(p.y) * this.side + this.bin(p.x);\n      (this.bins[key] ??= []).push(p);\n    }\n  }\n  bin(x) {\n    return Math.min(this.side - 1, Math.max(0, Math.floor((x+this.radius)*this.scale)));\n  }\n  within(x,y,r) {\n    const out = [];\n    const x0=this.bin(x-r), x1=this.bin(x+r), y0=this.bin(y-r), y1=this.bin(y+r);\n    for (let j=y0; j\u003c=y1; j++) for (let i=x0; i\u003c=x1; i++) {\n      const bin = this.bins[j*this.side+i];\n      if (bin) for (const p of bin) {\n        if (p.food > 0 && inside(x-p.x, y-p.y, r)) out.push(p);\n      }\n    }\n    return out;\n  }\n}\n\n// The feeding footprint is immutable during feeding. Choose among pellets\n// uniformly, even when their remaining values differ. Lazily remove depleted\n// candidates by swapping with the last one and drawing again.\nfunction choose(pool, random) {\n  while (pool.length) {\n    const i = pool.length === 1 ? 0 : Math.floor(random.unit()*pool.length);\n    const p = pool[i];\n    if (p.food > 0) return p;\n    pool[i] = pool[pool.length-1];\n    pool.pop();\n  }\n}\n\nfunction feed(entities, pellets, settings, random) {\n  const {energyCapacity, energyPerFood} = settings.params;\n  const counts = {foodConsumed:0, fed:0, contestedClaims:0, feedingRounds:0};\n  if (!entities.length || !pellets.length) return counts;\n  const index = new PelletIndex(settings.setup.radius, pellets);\n  const active = [];\n  for (const body of entities) {\n    const capacity = energyCapacity*body.mass;\n    if (body.energy >= capacity) continue;\n    const pool = index.within(body.x, body.y, body.r);\n    if (pool.length) active.push({body, capacity, pool});\n  }\n  // Random choices follow ID order, never the order of the spatial buckets.\n  active.sort((a,b) => a.body.id - b.body.id);\n  counts.fed = active.length;\n  const claims = new Map();\n  while (active.length) {\n    let n=0;\n    for (const a of active) {\n      if (a.body.energy >= a.capacity) continue;\n      const p = choose(a.pool, random);\n      if (!p) continue;\n      active[n++] = a;\n      const group = claims.get(p);\n      if (group) group.push(a);\n      else claims.set(p,[a]);\n    }\n    active.length = n;\n    if (!n) break;\n    counts.feedingRounds++;\n    for (const [p,group] of claims) {\n      const offer = p.food / group.length;\n      if (offer === 0) throw new RangeError(\"A pellet share is below numerical range.\");\n      if (group.length > 1) counts.contestedClaims += group.length;\n      let unused = 0;\n      for (const {body,capacity} of group) {\n        const demand = (capacity-body.energy)/energyPerFood;\n        if (demand \u003c= offer) {\n          body.energy = capacity;\n          unused += offer-demand;\n        } else {\n          body.energy = Math.min(capacity, body.energy + offer*energyPerFood);\n        }\n      }\n      // When nobody fills, unused is exactly zero. Otherwise at least one\n      // claimant filled. Thus no epsilon cutoff or step limit is needed.\n      const left = Math.min(p.food, unused);\n      counts.foodConsumed += p.food-left;\n      p.food = left;\n    }\n    claims.clear();\n  }\n  let n=0;\n  for (const p of pellets) if (p.food > 0) pellets[n++] = p;\n  pellets.length = n;\n  return counts;\n}\n\nreturn {reach,uniformPoint,displace,depositFood,PelletIndex,feed};\n})();\nconst m3 = (()=>{\nconst {initialFactors, inheritFactors, factorMedians} = m2;\nconst {Random, chooseActivity, fits} = m4;\nconst {settingsFor} = m5;\nconst {reproduce} = m7;\n\nconst {reach, uniformPoint, displace, depositFood, feed} = m8;\n\nconst VERSION = \"0.8.0\";\n\nfunction counters() {\n  return {\n    reproductionAttempts: 0, births: 0, growthAttempts: 0, growths: 0,\n    suddenDeaths: 0, persistenceDeaths: 0, stirs: 0, wallHits: 0, fed: 0, contestedClaims: 0, feedingRounds: 0, mutations: 0,\n    foodProduced: 0, foodConsumed: 0, foodRecycled: 0,\n    coefficientCopies: 0, eligibleCopies: 0, errorDraws: 0,\n    heightWidenings: 0, widthWidenings: 0, heightTightenings: 0, widthTightenings: 0,\n    heightSaturations: 0, mutationRangeLimits: 0, copyRangeResamples: 0,\n  };\n}\n\nfunction draw(probability, random) {\n  return probability === 1 || (probability > 0 && random.unit() \u003c probability);\n}\n\nfunction logit(b, wE, energy) {\n  const product = wE * energy;\n  return Number.isFinite(product) ? b + product : (wE + b / energy) * energy;\n}\n\nfunction failedAttempt(entity, fullCost, fraction) {\n  if (fraction > 0) entity.energy -= Math.min(entity.energy, fullCost * fraction);\n}\n\nfunction grow(entity, params, density) {\n  const gain = entity.mass * params.growthFraction;\n  const mass = entity.mass + gain;\n  const cost = gain * params.foodPerMass * params.energyPerFood * (1 + params.growthSpread);\n  if (mass === entity.mass || entity.energy \u003c cost) {\n    failedAttempt(entity, cost, params.failedAttemptFraction);\n    return false;\n  }\n  if (!Number.isFinite(mass)) throw new RangeError(\"Body mass exceeds the numerical range.\");\n  entity.mass = mass;\n  entity.r = reach(mass, density);\n  entity.energy -= cost;\n  return true;\n}\n\nclass Simulation {\n  constructor({settings = {}, seed, digest, onAttempt}) {\n    this.settings = settingsFor(settings);\n    this.seed = seed;\n    this.onAttempt = onAttempt;\n    const bytes = new DataView(digest.buffer, digest.byteOffset, digest.byteLength);\n    const words = Array.from({length: 8}, (_, i) => bytes.getUint32(4 * i, true));\n    this.globalSeed = words.slice(0, 4);\n    this.tickSalt = new Uint32Array(4);\n    this.random = new Random();\n    this.random.reseed(this.globalSeed, this.tickSalt);\n    // Keep draws for factor inheritance separate from ecology and gene copying.\n    this.factorRandom = new Random();\n    this.factorRandom.reseed(this.globalSeed, words.slice(4));\n    this.saltStream = new Random();\n    this.saltStream.reseed(words.slice(4), this.tickSalt);\n    const setup = this.settings.setup;\n    this.tick = 0;\n    this.nextId = 1;\n    this.minMass = setup.initialMass * 0.01;\n    this.pellets = [];\n    this.releases = [];\n    this.entities = [];\n    this.makeFounders();\n    depositFood(this.pellets, setup.initialFood, null, this.settings, this.random);\n  }\n\n  entity(position, mass, energy, genes, mutation, parent) {\n    return {\n      id: this.nextId++, parentId: parent?.id ?? null, generation: parent ? parent.generation + 1 : 0,\n      bornAt: this.tick, x: position.x, y: position.y, mass,\n      r: reach(mass, this.settings.setup.density), energy, genes, mutation,\n    };\n  }\n\n  makeFounders() {\n    const {setup, params} = this.settings;\n    const {height, width, minHeight, minWidth} = this.settings.mutation;\n    const founderMutation = {height: Math.max(height, minHeight), width: Math.max(width, minWidth)};\n    const energy = Math.min(setup.initialEnergy, setup.initialMass * params.energyCapacity);\n    for (let i = 0; i \u003c setup.founders; i++) {\n      const position = uniformPoint(setup.radius, this.random);\n      const u = this.random.unit();\n      const span = setup.biasHigh - setup.biasLow;\n      const weightDraw = 2 * this.random.unit() - 1;\n      const genes = {\n        b: Number.isFinite(span) ? setup.biasLow + u * span : (1 - u) * setup.biasLow + u * setup.biasHigh,\n        wE: setup.weightRange === 0 ? 0 : weightDraw * setup.weightRange,\n      };\n      const founder = this.entity(position, setup.initialMass, energy, genes, {...founderMutation});\n      if (this.settings.mutation.factorInheritance !== \"fixed\") founder.factors = initialFactors(this.settings.mutation);\n      this.entities.push(founder);\n    }\n  }\n\n  divide(entity, stats) {\n    const params = this.settings.params;\n    const lost = entity.mass * params.divisionLoss;\n    const remainingMass = entity.mass - lost;\n    const remainingEnergy = entity.energy - params.reproductionCost;\n    const childMass = remainingMass * params.offspringShare;\n    const parentMass = remainingMass - childMass;\n    const childEnergy = remainingEnergy * params.offspringShare;\n    const parentEnergy = remainingEnergy - childEnergy;\n    const success = remainingEnergy >= 0 && childMass >= this.minMass && parentMass >= this.minMass &&\n      fits(childEnergy, childMass * params.energyCapacity) && fits(parentEnergy, parentMass * params.energyCapacity);\n    const before = entity.mutation;\n    const {axis, parentRectangle, childRectangle, childGenes} =\n      reproduce(entity.genes, before, this.settings.mutation, success, this.random, stats, entity.factors);\n    entity.mutation = parentRectangle;\n\n    let child = null;\n    if (success) {\n      this.release(entity, lost); // pre-division footprint\n      entity.mass = parentMass;\n      entity.r = reach(parentMass, this.settings.setup.density);\n      entity.energy = parentEnergy;\n      child = this.entity(entity, childMass, childEnergy, childGenes, childRectangle, entity);\n      if (entity.factors) {\n        child.factors = inheritFactors(entity.factors, before, this.settings.mutation.factorInheritance, this.factorRandom);\n      }\n    } else {\n      failedAttempt(entity, params.reproductionCost, params.failedAttemptFraction);\n    }\n\n    if (this.onAttempt) {\n      this.onAttempt({\n        tick: this.tick, parentId: entity.id, generation: entity.generation, success, axis,\n        before: {...before}, after: {...parentRectangle},\n        ...(entity.factors && {parentFactors: {...entity.factors}, childFactors: child && {...child.factors}}),\n        child: child && {id: child.id, mutation: {...childRectangle}, copying: {...before}},\n      });\n    }\n    return child;\n  }\n\n\n  step() {\n    this.inTick = true;\n    this.tick++;\n    // The salt stream advances once per tick independently of the number of draws within a tick.\n    for (let i = 0; i \u003c this.tickSalt.length; i++) this.tickSalt[i] = this.saltStream.word();\n    this.random.reseed(this.globalSeed, this.tickSalt);\n    const {params} = this.settings;\n    const stats = counters();\n\n    // 1. Sudden death.\n    const survivors = [];\n    for (const entity of this.entities) {\n      if (draw(params.suddenDeath, this.random)) {\n        stats.suddenDeaths++;\n        this.release(entity, entity.mass);\n      } else {\n        survivors.push(entity);\n      }\n    }\n\n    // 2. Passive stirring precedes the food supply. There is no voluntary motion.\n    if (params.leap > 0) for (const entity of survivors) {\n      const angle = 2 * Math.PI * this.random.unit();\n      if (displace(entity, angle, params.leap, this.settings.setup.radius)) stats.wallHits++;\n      stats.stirs++;\n    }\n\n    // 3. Persistent pellet income. 4. Simultaneous feeding.\n    depositFood(this.pellets, params.foodSupply, null, this.settings, this.random);\n    stats.foodProduced = params.foodSupply;\n    Object.assign(stats, feed(survivors, this.pellets, this.settings, this.random));\n\n    // 5. Persistence. Every adult maintains exactly one energy connection.\n    const adults = [];\n    for (const entity of survivors) {\n      const cost = params.persistence * entity.mass + params.connectionCost;\n      if (entity.energy \u003c cost) {\n        this.release(entity, entity.mass);\n        stats.persistenceDeaths++;\n      } else {\n        entity.energy -= cost;\n        adults.push(entity);\n      }\n    }\n\n    // 6. Reproduction from current raw energy.\n    const newborns = [];\n    const growthCandidates = [];\n    for (const entity of adults) {\n      const z = logit(entity.genes.b, entity.genes.wE, entity.energy);\n      if (chooseActivity(z, this.random)) {\n        stats.reproductionAttempts++;\n        const child = this.divide(entity, stats);\n        if (child) {\n          newborns.push(child);\n          stats.births++;\n          continue;\n        }\n      }\n      growthCandidates.push(entity);\n    }\n\n    // 7. A failed or unselected reproduction leaves the adult eligible for growth.\n    for (const entity of growthCandidates) {\n      if (draw(params.growthProbability, this.random)) {\n        stats.growthAttempts++;\n        if (grow(entity, params, this.settings.setup.density)) stats.growths++;\n      }\n    }\n\n    // 8. Newborns and recycled mass enter after all actions.\n    for (const child of newborns) adults.push(child);\n    this.entities = adults;\n    for (const region of this.releases) {\n      const food = region.mass * params.foodPerMass;\n      depositFood(this.pellets, food, region, this.settings, this.random);\n      stats.foodRecycled += food;\n    }\n    this.releases.length = 0;\n    this.inTick = false;\n    return {tick: this.tick, population: adults.length, ...stats};\n  }\n\n  release({x,y,r}, mass) {\n    if (mass > 0) this.releases.push({x,y,r,mass});\n  }\n\n  get foodStock() {\n    let stock = 0;\n    for (const p of this.pellets) stock += p.food;\n    return stock;\n  }\n\n  // Tick-boundary checkpoints include all streams, even the one reseeded next tick.\n  checkpoint() {\n    if (this.inTick) throw new Error(\"Save only at a completed tick.\");\n    return structuredClone({\n      engine: VERSION, tick:this.tick, nextId:this.nextId, seed:this.seed, settings:this.settings,\n      globalSeed:this.globalSeed, tickSalt:[...this.tickSalt], saltStream:[...this.saltStream.state],\n      random:[...this.random.state], factorRandom:[...this.factorRandom.state],\n      entities:this.entities, pellets:this.pellets,\n    });\n  }\n\n  restore(state) {\n    const validWords = a => Array.isArray(a) && a.length === 4 &&\n      a.every(v => Number.isInteger(v) && v >= 0 && v \u003c= 0xffffffff);\n    const validRandom = a => validWords(a) && a.some(v=>v!==0);\n    if (this.inTick || state?.engine !== VERSION || state.seed !== this.seed ||\n        !Number.isSafeInteger(state.tick) || state.tick \u003c 0 ||\n        !Number.isSafeInteger(state.nextId) || state.nextId \u003c 1 ||\n        !validWords(state.globalSeed) || !state.globalSeed.every((v,i)=>v===this.globalSeed[i]) ||\n        !validWords(state.tickSalt) || !validRandom(state.saltStream) ||\n        !validRandom(state.random) || !validRandom(state.factorRandom) ||\n        !Array.isArray(state.pellets) || !Array.isArray(state.entities))\n      throw new Error(\"Invalid continuous-space checkpoint or seed.\");\n    const settings = settingsFor(state.settings);\n    const {radius,density,initialMass} = settings.setup;\n    const validPoint = p => Number.isFinite(p?.x) && Number.isFinite(p?.y) &&\n      Math.hypot(p.x,p.y) \u003c= radius*(1+4*Number.EPSILON);\n    let lastId=0;\n    for (const e of state.entities) {\n      if (!validPoint(e) || !Number.isSafeInteger(e.id) || e.id\u003c=lastId || e.id>=state.nextId ||\n          !Number.isSafeInteger(e.generation) || e.generation \u003c 0 ||\n          !(e.parentId === null || (Number.isSafeInteger(e.parentId) && e.parentId>0 && e.parentId\u003ce.id)) ||\n          !Number.isSafeInteger(e.bornAt) || e.bornAt\u003c0 || e.bornAt>state.tick ||\n          !Number.isFinite(e.mass) || e.mass \u003c initialMass*.01 ||\n          !Number.isFinite(e.energy) || e.energy \u003c 0 ||\n          !Number.isFinite(e.r) || Math.abs(e.r - reach(e.mass, density)) > 1e-14 * e.r ||\n          !Number.isFinite(e.genes?.b) || !Number.isFinite(e.genes?.wE) ||\n          Object.keys(e.genes).length!==2 || !(e.mutation?.height>0 && e.mutation.height\u003c=1) ||\n          !Number.isFinite(e.mutation.width) || e.mutation.width\u003c=0 ||\n          (settings.mutation.factorInheritance === \"fixed\" ? e.factors!==undefined :\n            !Object.keys(initialFactors(settings.mutation)).every(k=>Number.isFinite(e.factors?.[k]) && e.factors[k]>=1)))\n        throw new Error(\"Invalid checkpoint entity.\");\n      lastId=e.id;\n    }\n    for (const p of state.pellets) {\n      if (!validPoint(p) || !Number.isFinite(p.food) || p.food\u003c=0) throw new Error(\"Invalid checkpoint pellet.\");\n    }\n    this.settings=settings;\n    this.minMass=initialMass*.01;\n    this.tick=state.tick;\n    this.nextId=state.nextId;\n    this.tickSalt.set(state.tickSalt);\n    for (const k of [\"saltStream\",\"random\",\"factorRandom\"]) this[k].state.set(state[k]);\n    this.entities=structuredClone(state.entities);\n    this.pellets=structuredClone(state.pellets);\n    this.releases=[];\n    return this;\n  }\n\n  populationSummary() {\n    const population = this.entities.length;\n    if (population === 0) return {population, meanMass: null, meanEnergy: null, meanBias: null, meanEnergyWeight: null, meanMutationHeight: null, meanMutationWidth: null};\n    let meanMass = 0, meanEnergy = 0, meanBias = 0, meanEnergyWeight = 0;\n    let meanMutationHeight = 0, meanMutationWidth = 0, seen = 0;\n    for (const entity of this.entities) {\n      meanMass += entity.mass / population;\n      meanEnergy += entity.energy / population;\n      meanBias += entity.genes.b / population;\n      meanEnergyWeight += entity.genes.wE / population;\n      seen++;\n      meanMutationHeight += (entity.mutation.height - meanMutationHeight) / seen;\n      meanMutationWidth += (entity.mutation.width - meanMutationWidth) / seen;\n    }\n    const summary = {population, meanMass, meanEnergy, meanBias, meanEnergyWeight, meanMutationHeight, meanMutationWidth};\n    if (this.entities[0].factors) summary.medianFactors = factorMedians(this.entities);\n    return summary;\n  }\n}\n\n\n\nreturn {Simulation,VERSION,counters};\n})();\nconst m1 = (()=>{\nconst {initialFactors} = m2;\nconst {Simulation, VERSION, counters} = m3;\nconst {settingsFor, settingsFromFile} = m5;\n\n\nconst HISTORY_INTERVAL = 10;\nconst HISTORY_LIMIT = 501;\nconst SUCCESS_WINDOW = 100;\nconst RUN_FORMAT = \"evo-dish-continuous-run\";\n\nclass Run {\n  constructor(seed, digest, settings) {\n    this.sim = new Simulation({seed, digest, settings});\n    this.initialSettings = structuredClone(this.sim.settings);\n    this.changes = [];\n    this.totals = counters();\n    this.keys = Object.keys(this.totals);\n    this.recent = [];\n    this.recentBirths = this.recentAttempts = 0;\n    this.latest = null;\n    this.peak = this.sim.entities.length;\n    this.history = [this.sample()];\n  }\n\n  sample() {\n    const {tick} = this.sim;\n    const values = this.sim.populationSummary();\n    return {\n      tick, ...values, ...(values.medianFactors ?? initialFactors(this.sim.settings.mutation)),\n      biomass: values.population ? values.meanMass * values.population : 0,\n      foodStock: this.sim.foodStock, pelletCount: this.sim.pellets.length,\n      birthsPerTick:this.recentBirths/Math.max(1,this.recent.length),\n      efficiency: this.recentAttempts ? this.recentBirths / this.recentAttempts : null,\n    };\n  }\n\n  step() {\n    const row = this.sim.step();\n    this.latest = row;\n    this.peak = Math.max(row.population, this.peak);\n    for (const key of this.keys) this.totals[key] += row[key];\n    this.recentBirths += row.births;\n    this.recentAttempts += row.reproductionAttempts;\n    this.recent.push(row);\n    if (this.recent.length > SUCCESS_WINDOW) {\n      const oldest = this.recent.shift();\n      this.recentBirths -= oldest.births;\n      this.recentAttempts -= oldest.reproductionAttempts;\n    }\n    if (row.tick % HISTORY_INTERVAL === 0) {\n      this.history.push(this.sample());\n      if (this.history.length > HISTORY_LIMIT) this.history.shift();\n    }\n  }\n\n  tune(params) {\n    this.sim.settings = settingsFor({...this.sim.settings, params: {...this.sim.settings.params, ...params}});\n    const change = {tick: this.sim.tick, params: this.sim.settings.params};\n    if (this.changes.at(-1)?.tick === change.tick) this.changes[this.changes.length - 1] = change;\n    else this.changes.push(change);\n  }\n\n  save() {\n    return structuredClone({\n      format: RUN_FORMAT, version: 2, engine: VERSION, seed: this.sim.seed,\n      initialSettings: this.initialSettings, tick: this.sim.tick, changes: this.changes,\n      state: this.sim.checkpoint(), totals:this.totals, recent:this.recent,\n      peak:this.peak, history:this.history,\n    });\n  }\n}\n\nasync function makeRun(seed, settings) {\n  if (typeof seed !== \"string\") throw new Error(\"The run needs a text seed.\");\n  const digest = new Uint8Array(await crypto.subtle.digest(\"SHA-256\", new TextEncoder().encode(seed)));\n  return new Run(seed, digest, settings);\n}\n\nasync function restore(saved) {\n  if (saved?.format !== RUN_FORMAT || saved.version !== 2 || saved.engine !== VERSION ||\n      saved.state?.tick !== saved.tick || !Array.isArray(saved.changes))\n    throw new Error(\"Choose a continuous-space run saved with v\" + VERSION + \".\");\n  const initial = settingsFromFile(saved.initialSettings);\n  const next = await makeRun(saved.seed, initial);\n  next.sim.restore(saved.state);\n  let previous = -1;\n  for (const change of saved.changes) {\n    if (!Number.isSafeInteger(change?.tick) || change.tick \u003c= previous || change.tick > saved.tick ||\n        !change.params || Object.keys(change.params).length !== Object.keys(initial.params).length)\n      throw new Error(\"Invalid parameter history.\");\n    const params = settingsFor({...initial,params:change.params}).params;\n    next.changes.push({tick:change.tick,params});\n    previous = change.tick;\n  }\n  const expected = {...initial,params:next.changes.at(-1)?.params ?? initial.params};\n  const validCounts = row => next.keys.every(k=>Number.isFinite(row?.[k]) && row[k]>=0);\n  if (JSON.stringify(expected)!==JSON.stringify(next.sim.settings) ||\n      !validCounts(saved.totals) || !Array.isArray(saved.recent) ||\n      saved.recent.length!==Math.min(SUCCESS_WINDOW,saved.tick) ||\n      !saved.recent.every((a,i)=>validCounts(a) && a.tick===saved.tick-saved.recent.length+i+1) ||\n      !Number.isSafeInteger(saved.peak) || saved.peak\u003cnext.sim.entities.length ||\n      !Array.isArray(saved.history) || !saved.history.length || saved.history.length>HISTORY_LIMIT ||\n      !saved.history.every((a,i)=>a?.tick===(Math.floor(saved.tick/HISTORY_INTERVAL)+1-saved.history.length+i)*HISTORY_INTERVAL))\n    throw new Error(\"Invalid checkpoint history or settings.\");\n  for (const k of [\"totals\",\"recent\",\"peak\",\"history\"]) next[k]=structuredClone(saved[k]);\n  next.latest=next.recent.at(-1) ?? null;\n  next.recentBirths=next.recent.reduce((n,a)=>n+a.births,0);\n  next.recentAttempts=next.recent.reduce((n,a)=>n+a.reproductionAttempts,0);\n  return next;\n}\n\n\nreturn {Run,makeRun,restore};\n})();\nconst m0 = (()=>{\nconst {makeRun, restore} = m1;\nconst RATE_INTERVAL = 750;\nlet run;\nlet timer;\nlet running = false;\nlet busy = false;\nlet speed = 60;\nlet refresh = 500;\nlet pauseAt = 0;\nlet nextTick, lastFrame, rateTick, rateTime;\nlet frame = 0, waitingForFrame = 0;\nlet reason = \"paused\";\n\nfunction publish(wait = false) {\n  const {sim, totals, history, latest, peak, recentBirths, recentAttempts} = run;\n  const sample = {...run.sample(), recentBirths, recentAttempts};\n  let maxGeneration = null;\n  for (const entity of sim.entities) maxGeneration = Math.max(maxGeneration ?? 0, entity.generation);\n  lastFrame = performance.now();\n  frame++;\n  if (wait) waitingForFrame = frame;\n  postMessage({\n    type: \"frame\", frame, wait, running, reason, seed: sim.seed, settings: sim.settings,\n    sample, pellets: sim.pellets, entities: sim.entities, totals, history, latest, peak, maxGeneration,\n  });\n}\n\nfunction tickRate(now) {\n  const elapsed = now - rateTime;\n  if (elapsed \u003c RATE_INTERVAL) return;\n  postMessage({type: \"rate\", value: (run.sim.tick - rateTick) * 1000 / elapsed});\n  rateTime = now;\n  rateTick = run.sim.tick;\n}\n\nfunction stop(state = \"paused\") {\n  clearTimeout(timer);\n  timer = undefined;\n  running = false;\n  waitingForFrame = 0;\n  reason = state;\n  postMessage({type: \"rate\", value: 0});\n}\n\nfunction tick() {\n  run.step();\n  if (!run.sim.entities.length) stop(\"extinct\");\n  else if (run.sim.tick === pauseAt) stop(\"checkpoint\");\n}\n\nfunction schedule(delay = 0) {\n  if (running && !waitingForFrame && timer === undefined) timer = setTimeout(pump, delay);\n}\n\nfunction pump() {\n  timer = undefined;\n  if (!running || waitingForFrame) return;\n  try {\n    const period = speed ? 1000 / speed : 0;\n    const deadline = performance.now() + 8;\n    let advanced = false;\n    while (running && performance.now() >= nextTick) {\n      tick();\n      advanced = true;\n      const now = performance.now();\n      nextTick = period ? Math.max(nextTick + period, now - 100) : now;\n      if (!refresh || now >= deadline) break;\n    }\n    const now = performance.now();\n    if (running) tickRate(now);\n    if (!running || (!refresh && advanced) || (refresh && now - lastFrame >= refresh)) {\n      publish(running && !refresh);\n    }\n    const viewDelay = refresh ? lastFrame + refresh - now : Infinity;\n    schedule(Math.max(0, Math.min(nextTick - now, viewDelay)));\n  } catch (error) {\n    stop(\"error\");\n    postMessage({type: \"error\", message: error.message, running});\n  }\n}\n\nasync function replace(data) {\n  busy = true;\n  if (running) {\n    stop();\n    publish();\n  }\n  try {\n    const next = data.type === \"load\" ? await restore(data.saved) : await makeRun(data.seed, data.settings);\n    run = next;\n    stop(run.sim.entities.length ? \"paused\" : \"extinct\");\n    publish();\n    postMessage({type: \"replaced\", loaded: data.type === \"load\", playback: data.saved?.playback});\n  } finally {\n    busy = false;\n  }\n}\n\nself.onmessage = async ({data}) => {\n  try {\n    if (data.type === \"timing\") {\n      const speedChanged = data.speed !== speed;\n      const refreshChanged = data.refresh !== refresh;\n      ({speed, refresh, pauseAt} = data);\n      if (running && speedChanged) nextTick = performance.now();\n      if (running && refreshChanged && refresh) waitingForFrame = 0;\n      if (running) {\n        clearTimeout(timer);\n        timer = undefined;\n        schedule();\n      }\n      return;\n    }\n    if (busy) return;\n\n    if (data.type === \"new\" || data.type === \"load\") {\n      await replace(data);\n      return;\n    }\n    if (!run) return;\n    if (data.type === \"reset\") {\n      await replace({type: \"new\", seed: run.sim.seed, settings: run.sim.settings});\n      return;\n    }\n\n    switch (data.type) {\n      case \"run\":\n        if (running || !run.sim.entities.length || reason === \"error\") return;\n        running = true;\n        reason = \"running\";\n        nextTick = rateTime = performance.now();\n        rateTick = run.sim.tick;\n        postMessage({type: \"state\", running, reason});\n        schedule();\n        break;\n      case \"pause\":\n        stop();\n        publish();\n        break;\n      case \"step\":\n        if (running || !run.sim.entities.length || reason === \"error\") return;\n        try {\n          tick();\n        } catch (error) {\n          stop(\"error\");\n          throw error;\n        }\n        if (reason === \"checkpoint\" && run.sim.tick !== pauseAt) reason = \"paused\";\n        publish();\n        break;\n      case \"painted\":\n        if (data.frame !== waitingForFrame) return;\n        waitingForFrame = 0;\n        schedule(Math.max(0, nextTick - performance.now()));\n        break;\n      case \"tune\":\n        if (Object.entries(data.params).every(([key, value]) => run.sim.settings.params[key] === value)) break;\n        run.tune(data.params);\n        postMessage({type: \"tuned\", settings: run.sim.settings, tick: run.sim.tick});\n        if (!running) publish();\n        break;\n      case \"download-settings\":\n        postMessage({type: \"settings\", settings: run.sim.settings});\n        break;\n      case \"save\":\n        if (reason === \"error\") throw new Error(\"Reset the failed simulation before saving a run.\");\n        postMessage({type: \"saved\", saved: {...run.save(), playback: {speed, refresh, pauseAt}}});\n        break;\n    }\n  } catch (error) {\n    postMessage({type: \"error\", message: error.message, running, reason});\n  }\n};\n\nreturn {};\n})();"], {type:"text/javascript"})), {type: "module"});
+const whole = new Intl.NumberFormat();
+const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumSignificantDigits: 3});
+const compact = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 4});
+
+let snapshot;
+let running = false, loading = true, pending = false;
+let reason = "paused";
+let request = "new";
+let selectedEntity = null, geometry, anchor = {x:0,y:0};
+const zoom = byId("zoom");
+const inspector = byId("inspector");
+const tip = byId("map-tip");
+const chosen = () => snapshot.entities.find(e=>e.id===selectedEntity);
+
+function display(value, formatter = whole) {
+  if (value === null) return "—";
+  if (value !== 0 && (Math.abs(value) < 1e-4 || Math.abs(value) >= 1e6)) {
+    return formatter === percent ? (value * 100).toExponential(2) + "%" : value.toExponential(2);
+  }
+  return formatter.format(value);
+}
+
+function send(type, details = {}) {
+  worker.postMessage({type, ...details});
+}
+
+function setStatus() {
+  const state = loading ? "loading" : reason;
+  const labels = {
+    loading: request === "load" ? "Opening checkpoint" : "Loading",
+    extinct: "Population extinct", running: "Running", paused: "Paused",
+    checkpoint: "Paused at tick " + display(snapshot?.sample.tick ?? 0), error: "Simulation error",
+  };
+  if (status.dataset.state !== state || status.textContent !== labels[state]) {
+    status.dataset.state = state;
+    status.textContent = labels[state];
+  }
+  play.textContent = running ? "Pause" : "Run";
+  const stopped = !snapshot?.entities.length || reason === "error";
+  play.disabled = loading || pending || stopped;
+  step.disabled = running || loading || pending || stopped;
+  reset.disabled = loading || !snapshot;
+  start.disabled = loading;
+  apply.disabled = loading || !snapshot || reason === "error";
+  download.disabled = loading || !snapshot;
+  saveRun.disabled = loading || !snapshot || reason === "error";
+  loadRun.disabled = loading;
+}
+
+function timing() {
+  if (!pauseAt.validity.valid) {
+    pauseAt.reportValidity();
+    return;
+  }
+  send("timing", {speed: Number(speed.value), refresh: Number(refresh.value), pauseAt: pauseAt.valueAsNumber || 0});
+}
+
+function command(type) {
+  pending = true;
+  setStatus();
+  send(type);
+}
+
+function tune(params) {
+  if (!loading && snapshot && reason !== "error") send("tune", {params});
+}
+
+function replace(type, values) {
+  editor.cancelScheduled();
+  request = type;
+  loading = true;
+  setStatus();
+  send(type, values);
+}
+
+function saveJson(name, data) {
+  const file = new Blob([JSON.stringify(data, null, 2) + "\n"], {type: "application/json"});
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function showReadings(container, rows) {
+  const fragment = document.createDocumentFragment();
+  for (const [label, value, formatter = compact] of rows) {
+    const row = document.createElement("div");
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const reading = document.createElement("dd");
+    reading.textContent = typeof value === "number" || value === null ? display(value, formatter) : value;
+    row.append(term, reading);
+    fragment.append(row);
+  }
+  container.replaceChildren(fragment);
+}
+
+const factorNames = {widenHeight: "Widen height", widenWidth: "Widen width",
+  tightenHeight: "Tighten height", tightenWidth: "Tighten width"};
+const inheritanceNames = {fixed: "Fixed", retention: "Inherited · retention", relative: "Inherited · relative", log: "Inherited · logarithmic"};
+
+function factorReadings(factors) {
+  return Object.entries(factorNames).map(([key, name]) => {
+    const k = factors[key];
+    if (k === Number.MAX_VALUE) return [name, "MAX"];
+    if (k > 1 && k < 1.001) return [name, "1 + " + (k - 1).toExponential(2)];
+    return [name, k];
+  });
+}
+
+function observe() {
+  const {sample, totals, latest, maxGeneration, peak} = snapshot;
+  showReadings(byId("run-readings"), [
+    ["Peak population", peak, whole], ["Max living generation", maxGeneration, whole],
+    ["Biomass", sample.biomass], ["Mean body mass", sample.meanMass],
+    ["Food stock", sample.foodStock], ["Mean stored energy", sample.meanEnergy],
+    ["Mean reproduction bias", sample.meanBias], ["Mean energy weight", sample.meanEnergyWeight],
+    ["Growths / attempts", display(latest?.growths ?? 0) + " / " + display(latest?.growthAttempts ?? 0)],
+    ["Births / attempts (whole run)", display(totals.births) + " / " + display(totals.reproductionAttempts)],
+    ["Wall hits this tick", latest?.wallHits ?? 0], ["Entities fed this tick", latest?.fed ?? 0],
+    ["Contested claims", latest?.contestedClaims ?? 0], ["Feeding rounds", latest?.feedingRounds ?? 0], ["Sudden deaths (total)", totals.suddenDeaths, whole],
+    ["Persistence deaths (total)", totals.persistenceDeaths, whole], ["Food in this tick", latest?.foodProduced ?? 0],
+    ["Food eaten this tick", latest?.foodConsumed ?? 0], ["Food recycled this tick", latest?.foodRecycled ?? 0],
+    ["Copying errors / changes", display(totals.errorDraws) + " / " + display(totals.mutations)],
+  ]);
+}
+
+function inspect() {
+  const entity = chosen();
+  byId("entity-address").textContent = selectedEntity ? "#" + selectedEntity : "";
+  byId("position-reading").textContent = entity ?
+    "Position (" + entity.x.toFixed(3) + ", " + entity.y.toFixed(3) + ")" :
+    selectedEntity ? "This entity is no longer alive." : "Select an entity in the dish.";
+  // Only maintain the potentially long list when the inspector is open.
+  if (!inspector.open) return;
+  const list = snapshot.entities;
+  if (entitySelect.options.length!==list.length+1 || list.some((e,i)=>Number(entitySelect.options[i+1].value)!==e.id)) {
+    const choices=document.createDocumentFragment();
+    choices.append(new Option("Select an entity",""));
+    for (const e of list) choices.append(new Option("Entity " + e.id, String(e.id)));
+    entitySelect.replaceChildren(choices);
+  }
+  entitySelect.disabled=!list.length;
+  entitySelect.value = entity ? String(entity.id) : "";
+  showReadings(byId("entity-reading"), entity ? [
+    ["Feeding radius",entity.r], ["Age in ticks",snapshot.sample.tick-entity.bornAt,whole],
+    ["Mass", entity.mass], ["Energy", entity.energy], ["Generation", entity.generation, whole],
+    ["Parent", entity.parentId ?? "Founder", whole], ["Bias", entity.genes.b],
+    ["Energy weight", entity.genes.wE], ["Error chance", entity.mutation.height, percent],
+    ["Step half-width", entity.mutation.width],
+    ...factorReadings(entity.factors ?? snapshot.settings.mutation),
+  ] : []);
+}
+
+function focusEntity(id) {
+  selectedEntity = id;
+  if (id) inspector.open = true;
+  inspect();
+  drawDish();
+}
+
+function paint() {
+  if (!snapshot) return;
+  const {sample, settings, seed, pellets} = snapshot;
+  byId("tick").textContent = display(sample.tick);
+  byId("population").textContent = display(sample.population);
+  byId("reproduction").textContent = display(sample.recentBirths) + " / " + display(sample.recentAttempts);
+  byId("efficiency").textContent = display(sample.efficiency, percent);
+  byId("mean-height").textContent = display(sample.meanMutationHeight, percent);
+  byId("mean-width").textContent = display(sample.meanMutationWidth, compact);
+  byId("dish-size").textContent = "R " + settings.setup.radius + " · " + display(pellets.length) + " pellets";
+  byId("food-stock").textContent = display(sample.foodStock,compact);
+  byId("birth-rate").textContent = display(sample.birthsPerTick,compact);
+  const mode = inheritanceNames[settings.mutation.factorInheritance];
+  byId("factor-mode").textContent = mode + (sample.medianFactors ? " · Population medians" : "");
+  const warning = byId("factor-warning");
+  let limits = 0;
+  if (sample.medianFactors) {
+    for (const {factors} of snapshot.entities) {
+      for (const key of factorKeys) {
+        if (factors[key] === Number.MAX_VALUE || factors[key] === 1 + Number.EPSILON) limits++;
+      }
+    }
+  }
+  warning.hidden = limits === 0;
+  warning.textContent = limits ? display(limits) + " of " + display(4 * sample.population) +
+    " inherited factors are at a numerical limit." : "";
+  showReadings(byId("factor-readings"), sample.population ? factorReadings(sample) : []);
+  byId("active-run").textContent = "Active seed " + seed + " · " + mode + " · " +
+    (settings.mutation.tightening === "shared" ? "Parent and daughter" : "Daughter only") +
+    " · Stirring " + display(settings.params.leap, compact);
+  if (byId("run-readings").parentElement.open) observe();
+  inspect();
+  drawDish();
+  drawChart(sample);
+}
+
+worker.addEventListener("message", ({data}) => {
+  switch (data.type) {
+    case "frame":
+      snapshot = data;
+      running = data.running;
+      reason = data.reason;
+      pending = false;
+      setStatus();
+      paint();
+      if (data.wait) requestAnimationFrame(() => send("painted", {frame: data.frame}));
+      break;
+    case "rate":
+      rate.textContent = data.value ? display(data.value, compact) : "0";
+      break;
+    case "state":
+      ({running, reason} = data);
+      pending = false;
+      setStatus();
+      break;
+    case "replaced":
+      loading = false;
+      pending = false;
+      selectedEntity = null; anchor={x:0,y:0}; zoom.value="1";
+      if (data.loaded) {
+        editor.showLoaded(snapshot.settings, snapshot.seed);
+        if (data.playback) {
+          if (Array.from(speed.options).some(option => option.value === String(data.playback.speed))) speed.value = data.playback.speed;
+          if (Array.from(refresh.options).some(option => option.value === String(data.playback.refresh))) refresh.value = data.playback.refresh;
+          if (Number.isSafeInteger(data.playback.pauseAt) && data.playback.pauseAt >= 0) pauseAt.value = data.playback.pauseAt;
+          timing();
+        }
+        fileStatus.textContent = "Run restored at tick " + display(snapshot.sample.tick) + ".";
+      }
+      setStatus();
+      paint();
+      break;
+    case "tuned": {
+      const feeChanged = snapshot.settings.params.reproductionCost !== data.settings.params.reproductionCost;
+      editor.note("Live parameters applied after tick " + display(data.tick) + ".");
+      snapshot.settings = data.settings;
+      if (feeChanged && metric.value === "sigmoid") drawChart(snapshot.sample);
+      break;
+    }
+    case "settings":
+      saveJson("continuous-settings.json", data.settings);
+      break;
+    case "saved":
+      saveJson("continuous-run-" + data.saved.tick + ".json", data.saved);
+      fileStatus.textContent = "Saved at tick " + display(data.saved.tick) + ".";
+      break;
+    case "error":
+      running = data.running ?? false;
+      const restoring = loading && request === "load";
+      loading = false;
+      pending = false;
+      reason = data.reason ?? "error";
+      setStatus();
+      if (restoring) fileStatus.textContent = data.message;
+      else editor.note(data.message, true);
+      break;
+  }
+});
+
+worker.addEventListener("error", event => {
+  loading = running = false;
+  reason = "error";
+  setStatus();
+  editor.note(event.message || "The simulation worker could not start.", true);
+});
+
+play.addEventListener("click", () => command(running ? "pause" : "run"));
+step.addEventListener("click", () => command("step"));
+reset.addEventListener("click", () => replace("reset"));
+for (const control of [speed, refresh, pauseAt]) control.addEventListener("change", timing);
+byId("setup").noValidate = true;
+byId("setup").addEventListener("submit", event => {
+  event.preventDefault();
+  try {
+    replace("new", {seed: editor.readSeed(), settings: editor.readSettings()});
+    editor.note("");
+  } catch (error) {
+    editor.note(error.message, true);
+  }
+});
+apply.addEventListener("click", () => {
+  try {
+    tune(editor.readLiveSettings());
+  } catch (error) {
+    editor.note(error.message, true);
+  }
+});
+download.addEventListener("click", () => send("download-settings"));
+saveRun.addEventListener("click", () => send("save"));
+loadRun.addEventListener("click", () => runFile.click());
+runFile.addEventListener("change", async () => {
+  const file = runFile.files[0];
+  runFile.value = "";
+  if (!file) return;
+  try {
+    const saved = JSON.parse(await file.text());
+    fileStatus.textContent = "";
+    replace("load", {saved});
+  } catch (error) {
+    fileStatus.textContent = error.message;
+  }
+});
+
+entitySelect.addEventListener("change", () => {
+  focusEntity(Number(entitySelect.value) || null);
+});
+byId("inspector").addEventListener("toggle", () => {
+  if (byId("inspector").open && snapshot) inspect();
+});
+byId("run-readings").parentElement.addEventListener("toggle", () => {
+  if (snapshot && byId("run-readings").parentElement.open) observe();
+});
+function pointAt(event) {
+  const box=dish.getBoundingClientRect();
+  return {x:(event.clientX-box.left-geometry.cx)/geometry.scale,
+          y:-(event.clientY-box.top-geometry.cy)/geometry.scale};
+}
+
+dish.addEventListener("click", event => {
+  if (!geometry) return;
+  const {x,y}=pointAt(event);
+  const hits=[];
+  for (const e of snapshot.entities) {
+    const d=Math.hypot(x-e.x,y-e.y);
+    if (d<=Math.max(e.r,7/geometry.scale)) hits.push({e,d});
+  }
+  hits.sort((a,b)=>a.d-b.d || a.e.id-b.e.id);
+  if (hits.length) {
+    const current=hits.findIndex(h=>h.e.id===selectedEntity);
+    focusEntity(hits[(current+1)%hits.length].e.id);
+  } else {
+    if (Math.hypot(x,y)<=snapshot.settings.setup.radius) anchor={x,y};
+    focusEntity(null);
+  }
+});
+dish.addEventListener("keydown", event => {
+  if (!snapshot) return;
+  if (event.key==="Escape") { fitDish(); return; }
+  const dir={ArrowLeft:-1,ArrowRight:1,ArrowUp:-1,ArrowDown:1}[event.key];
+  const list=snapshot.entities;
+  if (!dir || !list.length) return;
+  event.preventDefault();
+  const i=list.findIndex(e=>e.id===selectedEntity);
+  focusEntity(list[i===-1 ? 0 : (i+dir+list.length)%list.length].id);
+});
+function fitDish() {
+  zoom.value="1";
+  anchor={x:0,y:0};
+  if (snapshot) focusEntity(null);
+}
+byId("fit").onclick=fitDish;
+for (const el of [byId("show-radii"),byId("show-food"),zoom]) {
+  el.addEventListener("change",()=>{if(snapshot)drawDish();});
+}
+
+metric.addEventListener("change", () => { if (snapshot) drawChart(snapshot.sample); });
+const resize = new ResizeObserver(() => {
+  if (!snapshot) return;
+  drawDish();
+  drawChart(snapshot.sample);
+});
+resize.observe(dish);
+resize.observe(chart);
+byId("version").textContent = "v" + VERSION;
+timing();
+replace("new", {seed: editor.readSeed()});
+
+function surface(canvas) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const ratio = Math.min(2, window.devicePixelRatio || 1);
+  const pixelWidth = Math.round(width * ratio);
+  const pixelHeight = Math.round(height * ratio);
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  return {ctx, width, height};
+}
+
+function drawDish() {
+  const {ctx,width,height}=surface(dish);
+  const {settings,pellets,entities}=snapshot;
+  const R=settings.setup.radius, z=Number(zoom.value);
+  const selected=chosen();
+  if (selected) anchor={x:selected.x,y:selected.y};
+  const scale=(Math.min(width,height)/2-14)*z/R;
+  if (!(scale>0)) return;
+  const cx=width/2-(z>1?anchor.x:0)*scale, cy=height/2+(z>1?anchor.y:0)*scale;
+  geometry={cx,cy,scale};
+  const X=x=>cx+x*scale, Y=y=>cy-y*scale;
+  const arc=(x,y,r)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);};
+  const boundary=R*scale;
+  ctx.fillStyle="#0d1816";
+  ctx.fillRect(0,0,width,height);
+  const bg=ctx.createRadialGradient(cx,cy,0,cx,cy,boundary);
+  bg.addColorStop(0,"#1b372e"); bg.addColorStop(.92,"#142c26"); bg.addColorStop(1,"#11241f");
+  ctx.save();
+  arc(cx,cy,boundary);ctx.fillStyle=bg;ctx.fill();ctx.clip();
+  const nominal= settings.params.foodSupply/settings.params.pelletCount || 1;
+  if (byId("show-food").checked) {
+    ctx.fillStyle="#f2bc71";
+    for (const p of pellets) {
+      const px=X(p.x), py=Y(p.y);
+      if (px< -5||py< -5||px>width+5||py>height+5) continue;
+      const r=Math.min(4,Math.max(.7,1.35*Math.sqrt(p.food/nominal)*Math.sqrt(z)));
+      arc(px,py,r);ctx.fill();
+    }
+  }
+  const rings=byId("show-radii").checked;
+  ctx.lineWidth=1;
+  ctx.fillStyle="rgba(116,229,169,.11)";
+  ctx.strokeStyle="rgba(146,235,184,.48)";
+  if (rings) for (const e of entities) {
+    const x=X(e.x), y=Y(e.y), r=e.r*scale;
+    if (x+r<0||y+r<0||x-r>width||y-r>height) continue;
+    arc(x,y,r);ctx.fill();ctx.stroke();
+  }
+  ctx.restore();
+  arc(cx,cy,boundary);ctx.strokeStyle="#65917d";ctx.lineWidth=1.5;ctx.stroke();
+  if (z===1) {
+    ctx.strokeStyle="#4a6b60"; ctx.lineWidth=1; ctx.beginPath();
+    for(let i=0;i<60;i++) {
+      const a=i*Math.PI/30, c=Math.cos(a),s=Math.sin(a), l=i%5?4:8;
+      ctx.moveTo(cx+c*(boundary+2),cy+s*(boundary+2));
+      ctx.lineTo(cx+c*(boundary+l),cy+s*(boundary+l));
+    }
+    ctx.stroke();
+  }
+  ctx.fillStyle="#a5efb9";ctx.strokeStyle="#12382c";ctx.lineWidth=1;
+  for (const e of entities) {
+    const x=X(e.x),y=Y(e.y);
+    if (x< -6||y< -6||x>width+6||y>height+6) continue;
+    arc(x,y,Math.max(1.9,Math.min(e.r*scale*.22,4.5)));ctx.fill();ctx.stroke();
+  }
+  if (selected) {
+    const e=selected,x=X(e.x),y=Y(e.y);
+    ctx.strokeStyle="#8be3ff";ctx.lineWidth=2;arc(x,y,e.r*scale);ctx.stroke();
+    ctx.fillStyle="#8be3ff";arc(x,y,4);ctx.fill();
+    let food=0;
+    for(const p of pellets) if((p.x-e.x)**2+(p.y-e.y)**2<=e.r**2) food+=p.food;
+    tip.textContent="#" + e.id + "   ·   Mass " + display(e.mass,compact) + "   ·   Energy " +
+      display(e.energy,compact) + "   ·   Food in reach " + display(food,compact);
+  } else {
+    tip.textContent= selectedEntity ? "Entity #"+selectedEntity+" is no longer alive. Select another to follow." :
+      "Select an entity to follow it. Click again to cycle through overlaps.";
+  }
+  const target= Math.min(60,width*.14)/scale;
+  const base=10**Math.floor(Math.log10(target));
+  const unit=base*(target/base>=5?5:target/base>=2?2:1);
+  ctx.strokeStyle="#b7cfc2";ctx.fillStyle="#b7cfc2";ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(13,height-17);ctx.lineTo(13,height-12);
+  ctx.lineTo(13+unit*scale,height-12);ctx.lineTo(13+unit*scale,height-17);ctx.stroke();
+  ctx.font="11px ui-monospace,monospace";
+  ctx.fillText(display(unit,compact),13,height-21);
+}
+
+function drawChart(latest) {
+  const sigmoid = metric.value === "sigmoid";
+  byId("sigmoid-note").hidden = !sigmoid;
+  if (sigmoid) {
+    drawSigmoid();
+    return;
+  }
+  chart.setAttribute("aria-label", "Selected simulation history");
+  const {ctx, width, height} = surface(chart);
+  const name = metric.value;
+  const {history} = snapshot;
+  const points = history.at(-1).tick === latest.tick ? history : [...history, latest];
+  const end = Math.max(100, latest.tick);
+  const first = Math.max(0, end - 5000);
+  const left = 76, right = width - 18, top = 14, bottom = height - 23;
+  const x = t => left + (t - first) / (end - first) * (right - left);
+  const proportion = name === "efficiency" || name === "meanMutationHeight";
+  const largest = points.reduce((max, point) => point.tick < first ? max : Math.max(max, point[name] ?? 0), 0);
+  const upper = proportion ? 1 : Math.max(name === "population" ? 1 : .01, largest);
+  const lower = points.reduce((min, point) => point.tick < first ? min : Math.min(min, point[name] ?? 0), 0);
+  const y = value => bottom - (value - lower) / (upper - lower) * (bottom - top);
+  ctx.font = "11px ui-monospace, Consolas, monospace";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#aab9ae";
+  ctx.strokeStyle = "#33423a";
+  for (let i = 0; i <= 4; i++) {
+    const value = lower * (1 - i / 4) + upper * (i / 4);
+    const position = y(value);
+    ctx.beginPath();
+    ctx.moveTo(left, position);
+    ctx.lineTo(right, position);
+    ctx.stroke();
+    ctx.fillText(display(value, proportion ? percent : compact), left - 8, position);
+  }
+  ctx.textAlign = "left";
+  ctx.fillText("Tick " + display(first), left, height - 9);
+  ctx.textAlign = "right";
+  ctx.fillText(display(end), right, height - 9);
+  ctx.beginPath();
+  let connected = false;
+  for (const point of points) {
+    if (point.tick < first || point[name] === null) {
+      connected = false;
+      continue;
+    }
+    if (connected) ctx.lineTo(x(point.tick), y(point[name]));
+    else ctx.moveTo(x(point.tick), y(point[name]));
+    connected = true;
+  }
+  ctx.strokeStyle = "#b7eead";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  if (latest[name] !== null) {
+    ctx.beginPath();
+    ctx.arc(x(latest.tick), y(latest[name]), 3, 0, Math.PI * 2);
+    ctx.fillStyle = "#b7eead";
+    ctx.fill();
+  }
+}
+
+
+let lastProfileFrame;
+let lastProfile;
+
+function drawSigmoid() {
+  const {ctx, width, height} = surface(chart);
+  const left = 56, right = width - 18, top = 14, bottom = height - 38;
+  const {entities, settings} = snapshot;
+  const fee = settings.params.reproductionCost;
+  const note = byId("sigmoid-note");
+  ctx.font = "11px ui-monospace, Consolas, monospace";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#aab9ae";
+  if (!entities.length) {
+    ctx.textAlign = "left";
+    ctx.fillText("No living entities", left, (top + bottom) / 2);
+    note.hidden = true;
+    chart.setAttribute("aria-label", "Reproduction sigmoid, no living entities");
+    return;
+  }
+  if (lastProfileFrame !== snapshot || lastProfile.fee !== fee) {
+    lastProfile = reproductionProfile(entities, fee);
+    lastProfileFrame = snapshot;
+  }
+  const {points, upper, sampled} = lastProfile;
+  const x = energy => left + energy / upper * (right - left);
+  const y = probability => bottom - probability * (bottom - top);
+  const short = width < 430;
+  const axisMax = display(upper, compact);
+  const description = "Mean attempt probability and middle 80% of living entities";
+  chart.setAttribute("aria-label", description + ", stored energy from 0 to " + axisMax +
+    ", reproduction fee " + display(fee, compact));
+  const sampleNote = sampled === entities.length ? "" : " · " + whole.format(sampled) + " sampled";
+  note.textContent = "Mean attempt probability · Middle 80% shaded · Dashed line marks the fee" + sampleNote;
+  note.hidden = false;
+
+  ctx.textAlign = "right";
+  ctx.strokeStyle = "#33423a";
+  ctx.lineWidth = 1;
+  for (const probability of [0, .25, .5, .75, 1]) {
+    const row = y(probability);
+    ctx.beginPath();
+    ctx.moveTo(left, row);
+    ctx.lineTo(right, row);
+    ctx.stroke();
+    ctx.fillText(display(probability, percent), left - 8, row);
+  }
+
+  ctx.beginPath();
+  for (const point of points) ctx.lineTo(x(point.energy), y(point.high));
+  for (let i = points.length - 1; i >= 0; i--) {
+    const point = points[i];
+    ctx.lineTo(x(point.energy), y(point.low));
+  }
+  ctx.closePath();
+  ctx.fillStyle = "rgba(183,238,173,.18)";
+  ctx.fill();
+
+  ctx.save();
+  ctx.strokeStyle = "#cfaf7e";
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(x(fee), top);
+  ctx.lineTo(x(fee), bottom);
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.beginPath();
+  for (const point of points) ctx.lineTo(x(point.energy), y(point.mean));
+  ctx.strokeStyle = "#b7eead";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = "#aab9ae";
+  const intervals = short ? 2 : 4;
+  for (let i = 0; i <= intervals; i++) {
+    const value = upper * (i / intervals);
+    ctx.textAlign = i === 0 ? "left" : i === intervals ? "right" : "center";
+    ctx.fillText(display(value, compact), x(value), bottom + 12);
+  }
+  ctx.textAlign = "center";
+  ctx.fillText("Stored energy", (left + right) / 2, height - 8);
+
+  const label = "Fee " + display(fee, compact);
+  const labelOnRight = right - x(fee) >= ctx.measureText(label).width + 6;
+  ctx.textAlign = labelOnRight ? "left" : "right";
+  ctx.fillStyle = "#cfaf7e";
+  ctx.fillText(label, x(fee) + (labelOnRight ? 5 : -5), top + 11);
+}
+
+return {};
+})();
+</script>
+</head>
+<body>
+  <header class="site-header">
+    <h1 class="page-identity">
+      <a class="brand" href="#">Evo Dish</a>
+      <span class="mode-title">Continuous space</span>
+    </h1>
+    <span class="version">Offline · Passive stirring</span>
+  </header>
+  <main>
+    <div class="workspace">
+      <section class="panel transport" aria-label="Playback controls">
+        <div class="transport-actions">
+          <button type="button" class="primary" id="play" disabled>Run</button>
+          <button type="button" id="step" disabled>Step</button>
+          <button type="button" id="reset" disabled>Reset run</button>
+        </div>
+        <div class="run-status">
+          <p class="status" id="status" role="status">Loading</p>
+          <output id="tps" title="Completed simulation ticks per second">Actual TPS <strong>—</strong></output>
+        </div>
+        <div class="transport-timing">
+          <label class="speed" for="speed">Target speed
+            <select id="speed">
+              <option value="1">1 tick/s</option>
+              <option value="5">5 ticks/s</option>
+              <option value="10" selected>10 ticks/s</option>
+              <option value="25">25 ticks/s</option>
+              <option value="60">60 ticks/s</option>
+              <option value="240">240 ticks/s</option>
+              <option value="960">960 ticks/s</option>
+              <option value="0">Max</option>
+            </select>
+          </label>
+          <label class="speed" for="refresh">Display refresh
+            <select id="refresh">
+              <option value="0">Every tick</option>
+              <option value="100" selected>0.1 s</option>
+              <option value="500">0.5 s</option>
+              <option value="1000">1 s</option>
+              <option value="2000">2 s</option>
+              <option value="5000">5 s</option>
+              <option value="10000">10 s</option>
+            </select>
+          </label>
+        </div>
+      </section>
+      <div class="lab-column">
+        <section class="panel dish" aria-labelledby="dish-heading">
+          <header class="panel-heading">
+            <h2 id="dish-heading">Dish <span id="dish-size" class="version"></span></h2>
+            <div class="legend"><span>Pellets</span><span>Entities</span></div>
+          </header>
+          <canvas id="dish" tabindex="0" aria-label="Continuous dish. Click an entity to follow it. Arrow keys select adjacent IDs. Escape clears the selection."></canvas>
+          <div class="map-bar">
+            <label><input id="show-radii" type="checkbox" checked> Feeding areas</label>
+            <label><input id="show-food" type="checkbox" checked> Pellets</label>
+            <label for="zoom">Zoom
+              <select id="zoom"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+            </label>
+            <button type="button" id="fit" title="Clear selection and reset zoom">Fit dish</button>
+          </div>
+          <div id="map-tip" role="status">Select an entity to follow it.</div>
+        </section>
+        <section class="panel history" aria-labelledby="history-heading">
+          <header class="panel-heading">
+            <h2 id="history-heading">Run history</h2>
+            <select id="metric" aria-label="History metric">
+              <option value="population">Population</option>
+              <option value="birthsPerTick">Births / tick (last 100 ticks)</option>
+              <option value="pelletCount">Pellets remaining</option>
+              <option value="biomass">Biomass</option>
+              <option value="foodStock">Food stock</option>
+              <option value="meanMass">Mean body mass</option>
+              <option value="meanEnergy">Mean stored energy</option>
+              <option value="efficiency">Success rate (last 100 ticks)</option>
+              <option value="meanBias">Mean reproduction bias</option>
+              <option value="meanEnergyWeight">Mean energy weight</option>
+              <option value="sigmoid" selected>Reproduction sigmoid</option>
+              <option value="meanMutationHeight">Mean error chance</option>
+              <option value="meanMutationWidth">Mean step width</option>
+              <optgroup label="Median response factor">
+                <option value="widenHeight">Widen height</option>
+                <option value="widenWidth">Widen width</option>
+                <option value="tightenHeight">Tighten height</option>
+                <option value="tightenWidth">Tighten width</option>
+              </optgroup>
+            </select>
+          </header>
+          <canvas id="history" role="img" aria-label="Selected simulation chart"></canvas>
+          <p id="sigmoid-note" class="form-note chart-note" hidden></p>
+        </section>
+      </div>
+      <aside class="run-rail" aria-label="Run summary and tools">
+        <section class="panel" aria-labelledby="summary-heading">
+          <header class="panel-heading"><h2 id="summary-heading">Run summary</h2><span class="version" id="version"></span></header>
+          <dl class="stats">
+            <div><dt>Tick</dt><dd id="tick">—</dd></div>
+            <div><dt>Population</dt><dd id="population">—</dd></div>
+            <div><dt>Births / attempts</dt><dd id="reproduction">—</dd></div>
+            <div><dt>Success rate</dt><dd id="efficiency">—</dd></div>
+            <div><dt>Food stock</dt><dd id="food-stock">—</dd></div>
+            <div><dt>Births / tick</dt><dd id="birth-rate" title="Last 100 ticks">—</dd></div>
+            <div><dt>Mean error chance</dt><dd id="mean-height">—</dd></div>
+            <div><dt>Mean step width</dt><dd id="mean-width">—</dd></div>
+          </dl>
+          <p class="form-note window">Births, attempts and success use the last 100 ticks.</p>
+          <p id="factor-warning" class="form-note error" hidden></p>
+          <details class="dish-details" id="inspector">
+            <summary>Entity <span id="entity-address" class="version"></span></summary>
+            <div class="inspection">
+              <p id="position-reading">Select an entity in the dish.</p>
+              <label for="entity-select">Follow by ID
+                <select id="entity-select" disabled></select>
+              </label>
+              <dl class="observations" id="entity-reading"></dl>
+            </div>
+          </details>
+          <details class="dish-details">
+            <summary>Response factors</summary>
+            <p id="factor-mode" class="form-note"></p>
+            <dl class="observations inset" id="factor-readings"></dl>
+          </details>
+          <details class="dish-details">
+            <summary>Population, activities and resources</summary>
+            <dl class="observations inset" id="run-readings"></dl>
+          </details>
+          <details class="dish-details">
+            <summary>Playback and run files</summary>
+            <div class="sub-controls">
+              <label for="pause-at">Pause at tick<input id="pause-at" type="number" min="0" max="9007199254740991" step="1" value="0" title="0 = run continuously"></label>
+              <button type="button" id="save-run" disabled>Save run</button>
+              <button type="button" id="load-run" disabled>Load run</button>
+              <input id="run-file" type="file" accept=".json,application/json" hidden>
+              <p id="file-status" class="form-note" role="status"></p>
+            </div>
+          </details>
+
+        </section>
+      </aside>
+      <aside class="sidebar" aria-label="Model settings">
+        <section class="panel" aria-labelledby="setup-heading">
+          <header class="panel-heading"><h2 id="setup-heading">Model parameters</h2></header>
+          <form id="setup">
+            <label for="preset">Preset</label>
+            <select id="preset">
+              <option value="">Custom</option>
+              <option value="default" selected>Continuous 01</option>
+              <option value="still">No stirring</option>
+            </select>
+            <label for="seed">Seed</label>
+            <input id="seed" name="seed" value="evo-dish-01" required spellcheck="false">
+            <p class="form-note">Live fields update as you edit. Start a new run to change the geometry or founders.</p>
+            <div class="form-actions run-actions">
+              <button class="primary" type="submit" id="start" disabled>Start new run</button>
+              <button type="button" id="apply" disabled>Apply all live values</button>
+            </div>
+            <p class="form-note" id="settings-note" role="status"></p>
+            <div id="parameter-groups">
+              <details id="factor-editor">
+                <summary>Response factors</summary>
+                <div class="factor-controls">
+                  <label for="factorInheritance">How factors change</label>
+                  <select id="factorInheritance" name="mutation.factorInheritance">
+                    <option value="fixed">Fixed</option>
+                    <option value="relative">Inherited · relative</option>
+                    <option value="retention">Inherited · retention</option>
+                    <option value="log">Inherited · logarithmic</option>
+                  </select>
+                  <table aria-label="Initial response factors">
+                    <thead><tr><th></th><th scope="col">Height</th><th scope="col">Width</th></tr></thead>
+                    <tbody>
+                      <tr><th scope="row">Widen ×</th>
+                        <td><input aria-label="Widen height" id="widenHeight" type="number" step="any" min="1" required></td>
+                        <td><input aria-label="Widen width" id="widenWidth" type="number" step="any" min="1" required></td>
+                      </tr>
+                      <tr><th scope="row">Tighten ÷</th>
+                        <td><input aria-label="Tighten height" id="tightenHeight" type="number" step="any" min="1" required></td>
+                        <td><input aria-label="Tighten width" id="tightenWidth" type="number" step="any" min="1" required></td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p class="form-note" id="factor-note"></p>
+                </div>
+              </details>
+            </div>
+            <div class="form-actions file-actions">
+              <button type="button" id="import-settings">Load settings</button>
+              <button type="button" id="download" disabled>Download settings</button>
+              <button type="button" id="save-preset">Save preset</button>
+              <button type="button" id="remove-preset" hidden>Delete preset</button>
+              <input type="file" id="settings-file" accept=".json,.evoset,application/json" hidden>
+            </div>
+            <p class="active-run" id="active-run"></p>
+          </form>
+        </section>
+      </aside>
+    </div>
+    <dialog id="preset-dialog" class="panel">
+      <form method="dialog" id="preset-form">
+        <h2>Save preset</h2>
+        <label for="preset-name">Name</label>
+        <input id="preset-name" required maxlength="80" autofocus>
+        <p id="preset-error" class="form-note" role="status"></p>
+        <div class="form-actions">
+          <button type="submit" class="primary">Save</button>
+          <button type="button" id="cancel-preset">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <noscript><p>Enable JavaScript to run the simulation.</p></noscript>
+  </main>
+</body>
+</html>

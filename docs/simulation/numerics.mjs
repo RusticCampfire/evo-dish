@@ -1,5 +1,4 @@
-// Numerical kernels and hex geometry from RusticCampfire/petri-dish v0.5 (a9b648b).
-const DIRECTIONS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
+// Retained v0.7.0 generator and division checks.
 const UINT32 = 4294967296;
 
 function avalanche(value) {
@@ -50,60 +49,13 @@ class Random {
   }
 }
 
-function logGamma(shape, random) {
-  if (shape < 1) return logGamma(shape + 1, random) + random.logUniform() / shape;
-  const d = shape - 1 / 3;
-  const c = 1 / Math.sqrt(9 * d);
-  while (true) {
-    const z = Math.sqrt(-2 * random.logUniform()) * Math.cos(2 * Math.PI * random.unit());
-    const next = 1 + c * z;
-    if (next <= 0) continue;
-    const logV = 3 * Math.log(next);
-    const u = random.unit();
-    if (u < 1 - 0.0331 * z ** 4 || Math.log(u) < 0.5 * z * z + d * (logV - Math.expm1(logV))) {
-      return Math.log(d) + logV;
-    }
-  }
-}
-
-function foodIncome(mean, deviation, random) {
-  if (mean === 0 || deviation === 0) return mean;
-  const shape = (mean / deviation) ** 2;
-  if (shape === Infinity) return mean;
-  const scale = mean / shape;
-  const logScale = scale > 0 && Number.isFinite(scale) ? Math.log(scale) : Math.log(mean) - Math.log(shape);
-  return Math.exp(logGamma(shape, random) + logScale);
-}
-
 function chooseActivity(logit, random, rareOdds = Math.exp(-Math.abs(logit))) {
   const rare = random.unit() < rareOdds / (1 + rareOdds);
   return logit < 0 ? rare : !rare;
-}
-
-function circumference(mass) {
-  return 2 * Math.sqrt(Math.PI) * Math.sqrt(mass);
 }
 
 function fits(amount, capacity) {
   return Number.isFinite(amount) && (amount <= capacity || amount - capacity <= 4 * Number.EPSILON * amount);
 }
 
-function makeGrid(radius, food) {
-  const cells = [];
-  const lookup = new Map();
-  for (let r = -radius; r <= radius; r++) {
-    for (let q = Math.max(-radius, -r - radius); q <= Math.min(radius, -r + radius); q++) {
-      lookup.set(q + "," + r, cells.length);
-      cells.push({q, r, food, released: 0, feeders: [], neighbors: []});
-    }
-  }
-  for (const cell of cells) {
-    for (const [dq, dr] of DIRECTIONS) {
-      const neighbor = lookup.get((cell.q + dq) + "," + (cell.r + dr));
-      if (neighbor !== undefined) cell.neighbors.push(neighbor);
-    }
-  }
-  return cells;
-}
-
-export {Random, foodIncome, chooseActivity, circumference, fits, makeGrid};
+export {Random, chooseActivity, fits};

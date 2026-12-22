@@ -7,7 +7,7 @@ const {reproduce} = require("../../docs/simulation/mutation.mjs");
 
 const genes = {b: -2, wE: 3};
 const rectangle = {height: .55, width: 2};
-const options = {factor: 1.1, tightening: "daughter-only", minHeight: 0, minWidth: 0};
+const options = {widenHeight: 1.1, widenWidth: 1.1, tightenHeight: 1.1, tightenWidth: 1.1, tightening: "daughter-only", minHeight: 0, minWidth: 0};
 
 function attempt({success, draws, starting = rectangle, settings = options, genome = genes}) {
   const stats = counters();
@@ -26,7 +26,7 @@ test("a failed attempt widens exactly the selected axis without copying", () => 
   for (const [draw, axis] of [[.25, "height"], [.5, "width"]]) {
     const {result, stats} = attempt({success: false, draws: [draw]});
     assert.equal(result.axis, axis);
-    assert.deepEqual(result.parentRectangle, {...rectangle, [axis]: rectangle[axis] * options.factor});
+    assert.deepEqual(result.parentRectangle, {...rectangle, [axis]: rectangle[axis] * 1.1});
     assert.equal(result.childGenes, undefined);
     assert.equal(stats.coefficientCopies, 0);
     assert.equal(stats.heightWidenings + stats.widthWidenings, 1);
@@ -66,7 +66,7 @@ test("zero coefficients are preserved and range limits keep rectangle values fin
   assert.equal(width.stats.mutationRangeLimits, 1);
   const height = attempt({
     success: true, draws: [0], genome: {b: 0, wE: 0},
-    settings: {...options, factor: 4}, starting: {height: Number.MIN_VALUE, width: 2},
+    settings: {...options, tightenHeight: 4}, starting: {height: Number.MIN_VALUE, width: 2},
   });
   assert.equal(height.result.childRectangle.height, Number.MIN_VALUE);
   assert.deepEqual(height.result.childGenes, {b: 0, wE: 0});
@@ -85,7 +85,7 @@ test("zero coefficients are preserved and range limits keep rectangle values fin
 test("success tightens only the selected axis down to its floor for either recipient rule", () => {
   const starting = {height: .00105, width: .305};
   for (const tightening of ["daughter-only", "shared"]) {
-    const settings = {factor: 1.1, tightening, minHeight: .001, minWidth: .3};
+    const settings = {...options, tightening, minHeight: .001, minWidth: .3};
     const height = attempt({success: true, draws: [.1, .001025, .75, .9], starting, settings});
     assert.deepEqual(height.result.childRectangle, {height: .001, width: .305});
     assert.deepEqual(height.result.parentRectangle, tightening === "shared" ? height.result.childRectangle : starting);

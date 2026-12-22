@@ -1,13 +1,16 @@
-import {Random, foodIncome, chooseActivity, circumference, fits, makeGrid} from "./numerics.mjs";
-import {settingsFor} from "./settings.mjs?v=6";
-import {reproduce} from "./mutation.mjs?v=6";
+import {initialFactors, inheritFactors, factorMedians} from "./factors.mjs?v=9";
+import {Random, chooseActivity, fits} from "./numerics.mjs";
+import {settingsFor} from "./settings.mjs?v=9";
+import {reproduce} from "./mutation.mjs?v=9";
 
-const VERSION = "0.6.0";
+import {reach, uniformPoint, displace, depositFood, feed} from "./space.mjs";
+
+const VERSION = "0.8.0";
 
 function counters() {
   return {
     reproductionAttempts: 0, births: 0, growthAttempts: 0, growths: 0,
-    suddenDeaths: 0, persistenceDeaths: 0, stirs: 0, mutations: 0,
+    suddenDeaths: 0, persistenceDeaths: 0, stirs: 0, wallHits: 0, fed: 0, contestedClaims: 0, feedingRounds: 0, mutations: 0,
     foodProduced: 0, foodConsumed: 0, foodRecycled: 0,
     coefficientCopies: 0, eligibleCopies: 0, errorDraws: 0,
     heightWidenings: 0, widthWidenings: 0, heightTightenings: 0, widthTightenings: 0,
@@ -24,59 +27,11 @@ function logit(b, wE, energy) {
   return Number.isFinite(product) ? b + product : (wE + b / energy) * energy;
 }
 
-function feed(cell, params) {
-  if (!cell.feeders.length || cell.food === 0) return 0;
-  let totalDemand = 0;
-  let eligibleSurface = 0;
-  let smallestRatio = Infinity;
-  for (const entity of cell.feeders) {
-    const space = Math.max(0, params.energyCapacity * entity.mass - entity.energy);
-    entity.demand = Math.min(params.intake * entity.surface, space / params.energyPerFood);
-    totalDemand += entity.demand;
-    if (entity.demand > 0) {
-      const ratio = entity.demand / entity.surface;
-      smallestRatio = Math.min(smallestRatio, ratio);
-      eligibleSurface += entity.surface;
-    }
-  }
-  const target = Math.min(cell.food, totalDemand);
-  if (target === 0) return 0;
-  let lambda = Infinity;
-  if (target < totalDemand) {
-    // In a scarce hex solve sum(min(demand_i, lambda * surface_i)) = target.
-    lambda = target / eligibleSurface;
-    if (lambda > smallestRatio) {
-      // Remove saturated demands and distribute the remaining food over the remaining surface.
-      while (true) {
-        let capped = 0;
-        let remainingSurface = 0;
-        for (const entity of cell.feeders) {
-          if (entity.demand === 0) continue;
-          if (entity.demand <= lambda * entity.surface) capped += entity.demand;
-          else remainingSurface += entity.surface;
-        }
-        if (remainingSurface === 0) break;
-        const next = (target - capped) / remainingSurface;
-        if (next <= lambda) break;
-        lambda = next;
-      }
-    }
-  }
-  let eaten = 0;
-  for (const entity of cell.feeders) {
-    const amount = Math.min(entity.demand, lambda * entity.surface);
-    entity.energy += amount * params.energyPerFood;
-    eaten += amount;
-  }
-  cell.food = Math.max(0, cell.food - eaten);
-  return eaten;
-}
-
 function failedAttempt(entity, fullCost, fraction) {
   if (fraction > 0) entity.energy -= Math.min(entity.energy, fullCost * fraction);
 }
 
-function grow(entity, params) {
+function grow(entity, params, density) {
   const gain = entity.mass * params.growthFraction;
   const mass = entity.mass + gain;
   const cost = gain * params.foodPerMass * params.energyPerFood * (1 + params.growthSpread);
@@ -86,7 +41,7 @@ function grow(entity, params) {
   }
   if (!Number.isFinite(mass)) throw new RangeError("Body mass exceeds the numerical range.");
   entity.mass = mass;
-  entity.surface = circumference(mass);
+  entity.r = reach(mass, density);
   entity.energy -= cost;
   return true;
 }
@@ -102,21 +57,27 @@ class Simulation {
     this.tickSalt = new Uint32Array(4);
     this.random = new Random();
     this.random.reseed(this.globalSeed, this.tickSalt);
+    // Keep draws for factor inheritance separate from ecology and gene copying.
+    this.factorRandom = new Random();
+    this.factorRandom.reseed(this.globalSeed, words.slice(4));
     this.saltStream = new Random();
     this.saltStream.reseed(words.slice(4), this.tickSalt);
     const setup = this.settings.setup;
     this.tick = 0;
     this.nextId = 1;
     this.minMass = setup.initialMass * 0.01;
-    this.cells = makeGrid(setup.radius, setup.initialFood);
+    this.pellets = [];
+    this.releases = [];
     this.entities = [];
     this.makeFounders();
+    depositFood(this.pellets, setup.initialFood, null, this.settings, this.random);
   }
 
-  entity(cell, mass, energy, genes, mutation, parent) {
+  entity(position, mass, energy, genes, mutation, parent) {
     return {
       id: this.nextId++, parentId: parent?.id ?? null, generation: parent ? parent.generation + 1 : 0,
-      cell, mass, surface: circumference(mass), energy, genes, mutation, demand: 0,
+      bornAt: this.tick, x: position.x, y: position.y, mass,
+      r: reach(mass, this.settings.setup.density), energy, genes, mutation,
     };
   }
 
@@ -124,11 +85,9 @@ class Simulation {
     const {setup, params} = this.settings;
     const {height, width, minHeight, minWidth} = this.settings.mutation;
     const founderMutation = {height: Math.max(height, minHeight), width: Math.max(width, minWidth)};
-    const places = this.cells.map((_, i) => i);
     const energy = Math.min(setup.initialEnergy, setup.initialMass * params.energyCapacity);
     for (let i = 0; i < setup.founders; i++) {
-      const other = i + Math.floor(this.random.unit() * (places.length - i));
-      [places[i], places[other]] = [places[other], places[i]];
+      const position = uniformPoint(setup.radius, this.random);
       const u = this.random.unit();
       const span = setup.biasHigh - setup.biasLow;
       const weightDraw = 2 * this.random.unit() - 1;
@@ -136,7 +95,9 @@ class Simulation {
         b: Number.isFinite(span) ? setup.biasLow + u * span : (1 - u) * setup.biasLow + u * setup.biasHigh,
         wE: setup.weightRange === 0 ? 0 : weightDraw * setup.weightRange,
       };
-      this.entities.push(this.entity(places[i], setup.initialMass, energy, genes, {...founderMutation}));
+      const founder = this.entity(position, setup.initialMass, energy, genes, {...founderMutation});
+      if (this.settings.mutation.factorInheritance !== "fixed") founder.factors = initialFactors(this.settings.mutation);
+      this.entities.push(founder);
     }
   }
 
@@ -153,16 +114,19 @@ class Simulation {
       fits(childEnergy, childMass * params.energyCapacity) && fits(parentEnergy, parentMass * params.energyCapacity);
     const before = entity.mutation;
     const {axis, parentRectangle, childRectangle, childGenes} =
-      reproduce(entity.genes, before, this.settings.mutation, success, this.random, stats);
+      reproduce(entity.genes, before, this.settings.mutation, success, this.random, stats, entity.factors);
     entity.mutation = parentRectangle;
 
     let child = null;
     if (success) {
+      this.release(entity, lost); // pre-division footprint
       entity.mass = parentMass;
-      entity.surface = circumference(parentMass);
+      entity.r = reach(parentMass, this.settings.setup.density);
       entity.energy = parentEnergy;
-      this.cells[entity.cell].released += lost;
-      child = this.entity(entity.cell, childMass, childEnergy, childGenes, childRectangle, entity);
+      child = this.entity(entity, childMass, childEnergy, childGenes, childRectangle, entity);
+      if (entity.factors) {
+        child.factors = inheritFactors(entity.factors, before, this.settings.mutation.factorInheritance, this.factorRandom);
+      }
     } else {
       failedAttempt(entity, params.reproductionCost, params.failedAttemptFraction);
     }
@@ -171,6 +135,7 @@ class Simulation {
       this.onAttempt({
         tick: this.tick, parentId: entity.id, generation: entity.generation, success, axis,
         before: {...before}, after: {...parentRectangle},
+        ...(entity.factors && {parentFactors: {...entity.factors}, childFactors: child && {...child.factors}}),
         child: child && {id: child.id, mutation: {...childRectangle}, copying: {...before}},
       });
     }
@@ -179,6 +144,7 @@ class Simulation {
 
 
   step() {
+    this.inTick = true;
     this.tick++;
     // The salt stream advances once per tick independently of the number of draws within a tick.
     for (let i = 0; i < this.tickSalt.length; i++) this.tickSalt[i] = this.saltStream.word();
@@ -191,40 +157,30 @@ class Simulation {
     for (const entity of this.entities) {
       if (draw(params.suddenDeath, this.random)) {
         stats.suddenDeaths++;
-        this.cells[entity.cell].released += entity.mass;
+        this.release(entity, entity.mass);
       } else {
         survivors.push(entity);
       }
     }
 
-    // 2. Stirring. The environment can displace a survivor before food arrives.
-    for (const entity of survivors) {
-      const neighbors = this.cells[entity.cell].neighbors;
-      if (neighbors.length && draw(params.stirringProbability, this.random)) {
-        entity.cell = neighbors[Math.floor(this.random.unit() * neighbors.length)];
-        stats.stirs++;
-      }
-      this.cells[entity.cell].feeders.push(entity);
+    // 2. Passive stirring precedes the food supply. There is no voluntary motion.
+    if (params.leap > 0) for (const entity of survivors) {
+      const angle = 2 * Math.PI * this.random.unit();
+      if (displace(entity, angle, params.leap, this.settings.setup.radius)) stats.wallHits++;
+      stats.stirs++;
     }
 
-    // 3. Food income. 4. Simultaneous feeding.
-    for (const cell of this.cells) {
-      const income = foodIncome(params.foodMean, params.foodSD, this.random);
-      cell.food += income;
-      stats.foodProduced += income;
-      if (!Number.isFinite(cell.food)) throw new RangeError("Food stock exceeds the numerical range.");
-    }
-    for (const cell of this.cells) {
-      stats.foodConsumed += feed(cell, params);
-      cell.feeders.length = 0;
-    }
+    // 3. Persistent pellet income. 4. Simultaneous feeding.
+    depositFood(this.pellets, params.foodSupply, null, this.settings, this.random);
+    stats.foodProduced = params.foodSupply;
+    Object.assign(stats, feed(survivors, this.pellets, this.settings, this.random));
 
     // 5. Persistence. Every adult maintains exactly one energy connection.
     const adults = [];
     for (const entity of survivors) {
       const cost = params.persistence * entity.mass + params.connectionCost;
       if (entity.energy < cost) {
-        this.cells[entity.cell].released += entity.mass;
+        this.release(entity, entity.mass);
         stats.persistenceDeaths++;
       } else {
         entity.energy -= cost;
@@ -253,21 +209,90 @@ class Simulation {
     for (const entity of growthCandidates) {
       if (draw(params.growthProbability, this.random)) {
         stats.growthAttempts++;
-        if (grow(entity, params)) stats.growths++;
+        if (grow(entity, params, this.settings.setup.density)) stats.growths++;
       }
     }
 
     // 8. Newborns and recycled mass enter after all actions.
     for (const child of newborns) adults.push(child);
     this.entities = adults;
-    for (const cell of this.cells) {
-      const food = cell.released * params.foodPerMass;
-      cell.food += food;
-      if (!Number.isFinite(cell.food)) throw new RangeError("Recycled food exceeds the numerical range.");
+    for (const region of this.releases) {
+      const food = region.mass * params.foodPerMass;
+      depositFood(this.pellets, food, region, this.settings, this.random);
       stats.foodRecycled += food;
-      cell.released = 0;
     }
+    this.releases.length = 0;
+    this.inTick = false;
     return {tick: this.tick, population: adults.length, ...stats};
+  }
+
+  release({x,y,r}, mass) {
+    if (mass > 0) this.releases.push({x,y,r,mass});
+  }
+
+  get foodStock() {
+    let stock = 0;
+    for (const p of this.pellets) stock += p.food;
+    return stock;
+  }
+
+  // Tick-boundary checkpoints include all streams, even the one reseeded next tick.
+  checkpoint() {
+    if (this.inTick) throw new Error("Save only at a completed tick.");
+    return structuredClone({
+      engine: VERSION, tick:this.tick, nextId:this.nextId, seed:this.seed, settings:this.settings,
+      globalSeed:this.globalSeed, tickSalt:[...this.tickSalt], saltStream:[...this.saltStream.state],
+      random:[...this.random.state], factorRandom:[...this.factorRandom.state],
+      entities:this.entities, pellets:this.pellets,
+    });
+  }
+
+  restore(state) {
+    const validWords = a => Array.isArray(a) && a.length === 4 &&
+      a.every(v => Number.isInteger(v) && v >= 0 && v <= 0xffffffff);
+    const validRandom = a => validWords(a) && a.some(v=>v!==0);
+    if (this.inTick || state?.engine !== VERSION || state.seed !== this.seed ||
+        !Number.isSafeInteger(state.tick) || state.tick < 0 ||
+        !Number.isSafeInteger(state.nextId) || state.nextId < 1 ||
+        !validWords(state.globalSeed) || !state.globalSeed.every((v,i)=>v===this.globalSeed[i]) ||
+        !validWords(state.tickSalt) || !validRandom(state.saltStream) ||
+        !validRandom(state.random) || !validRandom(state.factorRandom) ||
+        !Array.isArray(state.pellets) || !Array.isArray(state.entities))
+      throw new Error("Invalid continuous-space checkpoint or seed.");
+    const settings = settingsFor(state.settings);
+    const {radius,density,initialMass} = settings.setup;
+    const validPoint = p => Number.isFinite(p?.x) && Number.isFinite(p?.y) &&
+      Math.hypot(p.x,p.y) <= radius*(1+4*Number.EPSILON);
+    let lastId=0;
+    for (const e of state.entities) {
+      if (!validPoint(e) || !Number.isSafeInteger(e.id) || e.id<=lastId || e.id>=state.nextId ||
+          !Number.isSafeInteger(e.generation) || e.generation < 0 ||
+          !(e.parentId === null || (Number.isSafeInteger(e.parentId) && e.parentId>0 && e.parentId<e.id)) ||
+          !Number.isSafeInteger(e.bornAt) || e.bornAt<0 || e.bornAt>state.tick ||
+          !Number.isFinite(e.mass) || e.mass < initialMass*.01 ||
+          !Number.isFinite(e.energy) || e.energy < 0 ||
+          !Number.isFinite(e.r) || Math.abs(e.r - reach(e.mass, density)) > 1e-14 * e.r ||
+          !Number.isFinite(e.genes?.b) || !Number.isFinite(e.genes?.wE) ||
+          Object.keys(e.genes).length!==2 || !(e.mutation?.height>0 && e.mutation.height<=1) ||
+          !Number.isFinite(e.mutation.width) || e.mutation.width<=0 ||
+          (settings.mutation.factorInheritance === "fixed" ? e.factors!==undefined :
+            !Object.keys(initialFactors(settings.mutation)).every(k=>Number.isFinite(e.factors?.[k]) && e.factors[k]>=1)))
+        throw new Error("Invalid checkpoint entity.");
+      lastId=e.id;
+    }
+    for (const p of state.pellets) {
+      if (!validPoint(p) || !Number.isFinite(p.food) || p.food<=0) throw new Error("Invalid checkpoint pellet.");
+    }
+    this.settings=settings;
+    this.minMass=initialMass*.01;
+    this.tick=state.tick;
+    this.nextId=state.nextId;
+    this.tickSalt.set(state.tickSalt);
+    for (const k of ["saltStream","random","factorRandom"]) this[k].state.set(state[k]);
+    this.entities=structuredClone(state.entities);
+    this.pellets=structuredClone(state.pellets);
+    this.releases=[];
+    return this;
   }
 
   populationSummary() {
@@ -284,7 +309,9 @@ class Simulation {
       meanMutationHeight += (entity.mutation.height - meanMutationHeight) / seen;
       meanMutationWidth += (entity.mutation.width - meanMutationWidth) / seen;
     }
-    return {population, meanMass, meanEnergy, meanBias, meanEnergyWeight, meanMutationHeight, meanMutationWidth};
+    const summary = {population, meanMass, meanEnergy, meanBias, meanEnergyWeight, meanMutationHeight, meanMutationWidth};
+    if (this.entities[0].factors) summary.medianFactors = factorMedians(this.entities);
+    return summary;
   }
 }
 
