@@ -19,7 +19,7 @@ function fixture(params={},setup={}) {
     params:{leap:0,growthProbability:0,foodSupply:0,suddenDeath:0,persistence:0,connectionCost:0,...params}}});
 }
 
-test("v7 is isolated from hex settings and the Evoset reproduces all defaults",()=>{
+test("v8 is isolated from hex settings and the Evoset reproduces all defaults",()=>{
   assert.deepEqual(settingsFromFile(JSON.parse(readFileSync(resolve(__dirname,'../../Continuous-01.evoset')))),settingsFor());
   for(const s of [{schemaVersion:6},{params:{intake:1}},{params:{foodMean:2}},{params:{leap:-1}},
     {params:{pelletCount:1.5}},{params:{pelletCount:0}},{setup:{radius:0}},{setup:{density:-1}}])
@@ -52,7 +52,7 @@ test("wall stops a leap at first contact, permits inward motion and ignores exce
   }
 });
 test("uniform deposits use exact pellet count and cover fractional local returns within both discs",()=>{
-  const ps=[],s=settingsFor({params:{foodSupply:15.73,pelletCount:301}}),r=rng();
+  const ps=[],s=settingsFor({params:{foodSupply:15.73,pelletsPerFood:301/15.73}}),r=rng();
   assert.equal(depositFood(ps,0,null,s,r),0);
   assert.equal(depositFood(ps,15.73,null,s,r),301); close(sum(ps),15.73);
   for(const region of [{x:10,y:0,r:2},{x:0,y:8,r:14}]){
@@ -139,7 +139,7 @@ test("both kinds of death return body mass locally only at finalization",()=>{
   }
 });
 test("food balance and action accounting hold at every tick",()=>{
-  const s=new Simulation({seed:"qa",settings:{params:{foodSupply:31.17,pelletCount:89}}});
+  const s=new Simulation({seed:"qa",settings:{params:{foodSupply:31.17,pelletsPerFood:89/31.17}}});
   for(let i=0;i<60;i++){
     const before=s.foodStock,count=s.entities.length,row=s.step();
     close(before+row.foodProduced+row.foodRecycled-row.foodConsumed,s.foodStock);

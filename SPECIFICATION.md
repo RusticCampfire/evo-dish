@@ -1,4 +1,4 @@
-# Evo Dish v0.8.0
+# Evo Dish v0.9.0
 
 The browser and headless runners share the continuous-space model. The [v0.6.0 specification](https://github.com/RusticCampfire/petri-dish/blob/f1e5db89d75e72886d28a57d5f065f7477f5089f/SPECIFICATION.md) describes the earlier hex world.
 
@@ -6,9 +6,13 @@ The browser and headless runners share the continuous-space model. The [v0.6.0 s
 
 A body of mass M at density ρ feeds within radius r = (3M / (4πρ))^(1/3), including points on the boundary. Growth and division update r immediately. No per-surface intake cap remains. A temporary index only accelerates distance queries. Entities have continuous coordinates and can overlap freely.
 
-The same deposition function distributes initial food, new supply and recycled mass. Recycled positions are uniform over the intersection of the original footprint and the dish. For a positive supply F and pellet count N, the nominal pellet value is F/N. A local deposit of amount A is spread across ceil(A / (F/N)) pellets of equal nominal size, with the final pellet receiving the residual. With zero supply, a nonzero local or initial deposit becomes one pellet. No accumulated remainder is held outside the dish.
+Food supply is measured in F per tick. The independent density P (pellets per F) can be any positive, representable number, including fractions. One full pellet contains 1/P F. Initial food and each incoming supply A generate floor(A × P) full pellets and, when needed, one smaller pellet with the residual. Zero supply creates no new income. Near-integer products within four machine epsilons of relative rounding error are treated as whole counts. A positive amount smaller than one pellet is always delivered.
 
-Food never expires. Little or no stirring can leave stock growing in unvisited regions, increasing memory and run time. Very small positive supplies with a large pellet count also make recycled deposits very granular. Watch food stock and pellet count when comparing settings.
+Recycled mass is still spread evenly across ceil(A × P) pellets within the intersection of the original footprint and the dish, even at zero external supply. The last pellet of each deposit absorbs floating-point residue. Nothing is held back for a future tick. Old pellets retain their locations and remaining values when either parameter changes.
+
+Food never expires. Little or no stirring can leave stock growing in unvisited regions. Large values of P increase the number of pellets and the cost of feeding and replay.
+
+Schema 7 imports convert the old pellet count to density using the saved supply. For zero supply, the count is divided by the reference supply of 122 F. Imported v0.8.0 runs keep the saved state and use the new deposition rules from the next tick.
 
 Every entity has a minimum viable mass of 1% of the starting founder mass. Energy capacity scales linearly with mass. Founders are independent uniform points by area. Feeding areas may overlap or extend past the wall. Only pellets inside the dish are available.
 

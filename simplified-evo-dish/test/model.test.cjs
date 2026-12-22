@@ -24,7 +24,7 @@ function close(actual, expected) {
 }
 
 test("sudden death precedes stirring and the environment continues after extinction", () => {
-  const dish = fixture({suddenDeath: 1, leap: 1, foodSupply: 3, pelletCount: 3, foodPerMass: 2}, {radius: 1});
+  const dish = fixture({suddenDeath: 1, leap: 1, foodSupply: 3, pelletsPerFood: 1, foodPerMass: 2}, {radius: 1});
   const first = dish.step();
   assert.equal(first.suddenDeaths, 1);
   assert.equal(first.stirs, 0);

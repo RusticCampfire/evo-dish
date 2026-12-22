@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 7,
+  "schemaVersion": 8,
   "setup": {
     "radius": 10,
     "density": 1,
@@ -13,7 +13,7 @@
   },
   "params": {
     "foodSupply": 122,
-    "pelletCount": 244,
+    "pelletsPerFood": 2,
     "leap": 0.5,
     "energyPerFood": 1,
     "foodPerMass": 1,

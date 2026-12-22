@@ -1,7 +1,7 @@
-import {factorKeys} from "./simulation/factors.mjs?v=9";
+import {factorKeys} from "./simulation/factors.mjs?v=10";
 import {reproductionProfile} from "./reproduction-profile.mjs";
-import {mountEditor} from "./dish-settings.mjs?v=9";
-import {VERSION} from "./simulation/model.mjs?v=9";
+import {mountEditor} from "./dish-settings.mjs?v=10";
+import {VERSION} from "./simulation/model.mjs?v=10";
 
 const byId = id => document.getElementById(id);
 const play = byId("play");
@@ -24,7 +24,7 @@ const loadRun = byId("load-run");
 const runFile = byId("run-file");
 const fileStatus = byId("file-status");
 const editor = mountEditor(tune);
-const worker = new Worker(new URL("./dish-worker.mjs?v=9", import.meta.url), {type: "module"});
+const worker = new Worker(new URL("./dish-worker.mjs?v=10", import.meta.url), {type: "module"});
 const whole = new Intl.NumberFormat();
 const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumSignificantDigits: 3});
 const compact = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 4});
@@ -38,6 +38,97 @@ const zoom = byId("zoom");
 const inspector = byId("inspector");
 const tip = byId("map-tip");
 const chosen = () => snapshot.entities.find(e=>e.id===selectedEntity);
+
+const slider = byId("timeline"), tickField = byId("view-tick"), goLive = byId("go-live");
+const viewState = byId("view-state"), marks = byId("change-marks");
+let live, target = null, seekId = 0, queuedSeek, changeTicks = [];
+let dragEnd = null;
+const reviewing = () => target !== null;
+
+function drawTimeline() {
+  if (!live) return;
+  const first = live.first, end = live.sample.tick;
+  const bound = dragEnd ?? end;
+  const position = target ?? bound;
+  slider.min = tickField.min = first;
+  slider.max = bound;
+  tickField.max = end;
+  slider.disabled = tickField.disabled = loading || end === first;
+  goLive.disabled = loading || !reviewing();
+  slider.value = position;
+  slider.setAttribute("aria-valuetext", "Tick " + whole.format(position) + " of " + whole.format(end));
+  if (document.activeElement !== tickField) tickField.value = target ?? end;
+  byId("latest-tick").textContent = whole.format(end);
+  byId("live-label").textContent = reviewing() ? "Go live" : "Live";
+  viewState.hidden = !reviewing();
+  if (reviewing()) viewState.textContent = snapshot.sample.tick === target
+    ? "Viewing tick " + whole.format(target)
+    : "Tick " + whole.format(snapshot.sample.tick) + " · seeking " + whole.format(target) + "…";
+  const events = changeTicks.filter(t => t >= first && t <= bound);
+  if (marks.childElementCount !== events.length) {
+    marks.replaceChildren(...events.map(() => document.createElement("i")));
+  }
+  for (let i = 0; i < events.length; ++i)
+    marks.children[i].style.left = (100 * (events[i] - first) / Math.max(1, bound - first)) + "%";
+  slider.title = "View tick " + whole.format(position) + (events.length
+    ? " · Parameter changes at " + events.slice(-10).map(t => whole.format(t)).join(", ") : "");
+}
+
+function followLive() {
+  if (!live) return;
+  cancelAnimationFrame(queuedSeek);
+  seekId++;
+  if (reviewing()) send("live");
+  target = null;
+  dragEnd = null;
+  document.body.classList.remove("reviewing");
+  editor.preview(null);
+  snapshot = live;
+  setStatus();
+  paint();
+}
+
+function showTick(tick) {
+  if (loading || !live || !Number.isSafeInteger(tick)) return;
+  if (tick >= (dragEnd ?? live.sample.tick)) return followLive();
+  tick = Math.max(live.first, tick);
+  if (target === tick) return;
+  if (!reviewing()) {
+    document.body.classList.add("reviewing");
+    editor.preview(snapshot);
+  }
+  target = tick;
+  const id = ++seekId;
+  setStatus();
+  cancelAnimationFrame(queuedSeek);
+  queuedSeek = requestAnimationFrame(() => send("seek", {tick, id, preview: dragEnd !== null}));
+}
+
+slider.addEventListener("pointerdown", () => { if (live) dragEnd = live.sample.tick; });
+function finishDrag() {
+  if (dragEnd === null) return;
+  dragEnd = null;
+  drawTimeline();
+}
+window.addEventListener("pointerup", finishDrag);
+window.addEventListener("pointercancel", finishDrag);
+slider.addEventListener("input", () => showTick(slider.valueAsNumber));
+slider.addEventListener("keydown", event => {
+  if (event.key === "Escape") followLive();
+});
+goLive.addEventListener("click", followLive);
+tickField.addEventListener("focus", () => tickField.select());
+tickField.addEventListener("keydown", event => {
+  if (event.key === "Escape") tickField.value = target ?? live.sample.tick;
+  if (event.key === "Enter" || event.key === "Escape") {
+    event.preventDefault();
+    tickField.blur();
+  }
+});
+tickField.addEventListener("change", () => {
+  if (Number.isSafeInteger(tickField.valueAsNumber)) showTick(tickField.valueAsNumber);
+});
+tickField.addEventListener("blur", drawTimeline);
 
 function display(value, formatter = whole) {
   if (value === null) return "—";
@@ -56,21 +147,24 @@ function setStatus() {
   const labels = {
     loading: request === "load" ? "Opening checkpoint" : "Loading",
     extinct: "Population extinct", running: "Running", paused: "Paused",
-    checkpoint: "Paused at tick " + display(snapshot?.sample.tick ?? 0), error: "Simulation error",
+    checkpoint: "Paused at tick " + whole.format(live?.sample.tick ?? 0), error: "Simulation error",
   };
   if (status.dataset.state !== state || status.textContent !== labels[state]) {
     status.dataset.state = state;
     status.textContent = labels[state];
   }
   play.textContent = running ? "Pause" : "Run";
-  const stopped = !snapshot?.entities.length || reason === "error";
+  const stopped = !live?.entities.length || reason === "error";
   play.disabled = loading || pending || stopped;
-  step.disabled = running || loading || pending || stopped;
+  step.disabled = loading || pending || (!reviewing() && (running || stopped));
+  step.title = reviewing() ? "View the next recorded tick" : "Advance the simulation one tick";
   reset.disabled = loading || !snapshot;
   start.disabled = loading;
   apply.disabled = loading || !snapshot || reason === "error";
   download.disabled = loading || !snapshot;
-  saveRun.disabled = loading || !snapshot || reason === "error";
+  saveRun.disabled = loading || !snapshot || reason === "error" || reviewing();
+  saveRun.title = reviewing() ? "Return to live to save the run" : "Save the active run";
+  drawTimeline();
   loadRun.disabled = loading;
 }
 
@@ -89,10 +183,12 @@ function command(type) {
 }
 
 function tune(params) {
-  if (!loading && snapshot && reason !== "error") send("tune", {params});
+  if (!loading && !reviewing() && snapshot && reason !== "error") send("tune", {params});
 }
 
 function replace(type, values) {
+  if (reviewing()) followLive();
+  dragEnd = null;
   editor.cancelScheduled();
   request = type;
   loading = true;
@@ -159,7 +255,7 @@ function inspect() {
   byId("entity-address").textContent = selectedEntity ? "#" + selectedEntity : "";
   byId("position-reading").textContent = entity ?
     "Position (" + entity.x.toFixed(3) + ", " + entity.y.toFixed(3) + ")" :
-    selectedEntity ? "This entity is no longer alive." : "Select an entity in the dish.";
+    selectedEntity ? "This entity is absent at this tick." : "Select an entity in the dish.";
   // Only maintain the potentially long list when the inspector is open.
   if (!inspector.open) return;
   const list = snapshot.entities;
@@ -191,7 +287,7 @@ function focusEntity(id) {
 function paint() {
   if (!snapshot) return;
   const {sample, settings, seed, pellets} = snapshot;
-  byId("tick").textContent = display(sample.tick);
+  byId("tick").textContent = whole.format(sample.tick);
   byId("population").textContent = display(sample.population);
   byId("reproduction").textContent = display(sample.recentBirths) + " / " + display(sample.recentAttempts);
   byId("efficiency").textContent = display(sample.efficiency, percent);
@@ -215,7 +311,7 @@ function paint() {
   warning.textContent = limits ? display(limits) + " of " + display(4 * sample.population) +
     " inherited factors are at a numerical limit." : "";
   showReadings(byId("factor-readings"), sample.population ? factorReadings(sample) : []);
-  byId("active-run").textContent = "Active seed " + seed + " · " + mode + " · " +
+  byId("active-run").textContent = (reviewing() ? "Seed " : "Active seed ") + seed + " · " + mode + " · " +
     (settings.mutation.tightening === "shared" ? "Parent and daughter" : "Daughter only") +
     " · Stirring " + display(settings.params.leap, compact);
   if (byId("run-readings").parentElement.open) observe();
@@ -227,13 +323,31 @@ function paint() {
 worker.addEventListener("message", ({data}) => {
   switch (data.type) {
     case "frame":
-      snapshot = data;
+      live = data;
+      if (!reviewing()) snapshot = live;
       running = data.running;
       reason = data.reason;
       pending = false;
       setStatus();
-      paint();
+      if (!reviewing()) paint();
       if (data.wait) requestAnimationFrame(() => send("painted", {frame: data.frame}));
+      break;
+    case "past":
+      if (data.id !== seekId || !reviewing() || loading) break;
+      snapshot = data;
+      editor.preview(snapshot);
+      drawTimeline();
+      paint();
+      break;
+    case "seeking":
+      if (data.id === seekId && reviewing())
+        viewState.textContent = "Replaying " + whole.format(data.tick) + " / " + whole.format(target);
+      break;
+    case "seek-error":
+      if (data.id === seekId) {
+        followLive();
+        editor.note("Could not display this tick. " + data.message, true);
+      }
       break;
     case "rate":
       rate.textContent = data.value ? display(data.value, compact) : "0";
@@ -244,6 +358,9 @@ worker.addEventListener("message", ({data}) => {
       setStatus();
       break;
     case "replaced":
+      changeTicks = data.changeTicks;
+      editor.note("");
+      fileStatus.textContent = "";
       loading = false;
       pending = false;
       selectedEntity = null; anchor={x:0,y:0}; zoom.value="1";
@@ -255,16 +372,19 @@ worker.addEventListener("message", ({data}) => {
           if (Number.isSafeInteger(data.playback.pauseAt) && data.playback.pauseAt >= 0) pauseAt.value = data.playback.pauseAt;
           timing();
         }
-        fileStatus.textContent = "Run restored at tick " + display(snapshot.sample.tick) + ".";
+        fileStatus.textContent = "Run restored at tick " + whole.format(snapshot.sample.tick) + "." +
+          (live.first ? " History starts at the imported v0.8 tick " + whole.format(live.first) + "." : "");
       }
       setStatus();
       paint();
       break;
     case "tuned": {
-      const feeChanged = snapshot.settings.params.reproductionCost !== data.settings.params.reproductionCost;
+      if (changeTicks.at(-1) !== data.tick) changeTicks.push(data.tick);
+      const feeChanged = live.settings.params.reproductionCost !== data.settings.params.reproductionCost;
       editor.note("Live parameters applied after tick " + display(data.tick) + ".");
-      snapshot.settings = data.settings;
-      if (feeChanged && metric.value === "sigmoid") drawChart(snapshot.sample);
+      live.settings = data.settings;
+      drawTimeline();
+      if (!reviewing() && feeChanged && metric.value === "sigmoid") drawChart(snapshot.sample);
       break;
     }
     case "settings":
@@ -295,7 +415,7 @@ worker.addEventListener("error", event => {
 });
 
 play.addEventListener("click", () => command(running ? "pause" : "run"));
-step.addEventListener("click", () => command("step"));
+step.addEventListener("click", () => reviewing() ? showTick(target + 1) : command("step"));
 reset.addEventListener("click", () => replace("reset"));
 for (const control of [speed, refresh, pauseAt]) control.addEventListener("change", timing);
 byId("setup").noValidate = true;
@@ -430,7 +550,7 @@ function drawDish() {
   bg.addColorStop(0,"#1b372e"); bg.addColorStop(.92,"#142c26"); bg.addColorStop(1,"#11241f");
   ctx.save();
   arc(cx,cy,boundary);ctx.fillStyle=bg;ctx.fill();ctx.clip();
-  const nominal= settings.params.foodSupply/settings.params.pelletCount || 1;
+  const nominal = 1 / settings.params.pelletsPerFood;
   if (byId("show-food").checked) {
     ctx.fillStyle="#f2bc71";
     for (const p of pellets) {
@@ -475,7 +595,7 @@ function drawDish() {
     tip.textContent="#" + e.id + "   ·   Mass " + display(e.mass,compact) + "   ·   Energy " +
       display(e.energy,compact) + "   ·   Food in reach " + display(food,compact);
   } else {
-    tip.textContent= selectedEntity ? "Entity #"+selectedEntity+" is no longer alive. Select another to follow." :
+    tip.textContent= selectedEntity ? "Entity #"+selectedEntity+" is absent at this tick. Select another to follow." :
       "Select an entity to follow it. Click again to cycle through overlaps.";
   }
   const target= Math.min(60,width*.14)/scale;

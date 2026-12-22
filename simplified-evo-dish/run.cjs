@@ -11,7 +11,7 @@ const usage = [
   "node run.cjs --ticks N [--config FILE] [--growth P] [--leap L] [--seed TEXT] [--out FILE]",
   "",
   "  --ticks    Whole number of ticks to advance, including zero.",
-  "  --config   Continuous Evo Dish settings JSON or Evoset (v7).",
+  "  --config   Continuous Evo Dish settings JSON or Evoset (v8 or v7).",
   "  --growth   Probability of growth for an eligible adult, between 0 and 1.",
   "  --leap     Passive stirring distance per tick, zero or greater.",
   "  --seed     Text seed for replay. A fresh seed is generated when omitted.",

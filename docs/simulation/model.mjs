@@ -1,11 +1,11 @@
-import {initialFactors, inheritFactors, factorMedians} from "./factors.mjs?v=9";
+import {initialFactors, inheritFactors, factorMedians} from "./factors.mjs?v=10";
 import {Random, chooseActivity, fits} from "./numerics.mjs";
-import {settingsFor} from "./settings.mjs?v=9";
-import {reproduce} from "./mutation.mjs?v=9";
+import {settingsFor} from "./settings.mjs?v=10";
+import {reproduce} from "./mutation.mjs?v=10";
 
-import {reach, uniformPoint, displace, depositFood, feed} from "./space.mjs";
+import {reach, uniformPoint, displace, depositFood, feed} from "./space.mjs?v=10";
 
-const VERSION = "0.8.0";
+const VERSION = "0.9.0";
 
 function counters() {
   return {
@@ -234,6 +234,21 @@ class Simulation {
     let stock = 0;
     for (const p of this.pellets) stock += p.food;
     return stock;
+  }
+
+  // Internal, tick-boundary copy for the history viewer. Settings, genomes,
+  // mutation rectangles and factors are replaced on edit, never mutated.
+  fork() {
+    if (this.inTick) throw new Error("Cannot copy an unfinished tick.");
+    const copy = Object.assign(Object.create(Simulation.prototype), this, {
+      tickSalt: this.tickSalt.slice(), releases: [], onAttempt: undefined,
+      entities: this.entities.map(e => ({...e})), pellets: this.pellets.map(p => ({...p})),
+    });
+    for (const key of ["saltStream", "random", "factorRandom"]) {
+      copy[key] = new Random();
+      copy[key].state.set(this[key].state);
+    }
+    return copy;
   }
 
   // Tick-boundary checkpoints include all streams, even the one reseeded next tick.

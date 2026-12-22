@@ -61,13 +61,25 @@ export function displace(body, heading, distance, radius) {
   return hit;
 }
 
+// Snap rounding noise around integral products (e.g. 0.14 × 100) to
+// avoid a phantom pellet and two extra random draws. Keep tiny deposits.
+export function pelletCountFor(amount, density) {
+  if (amount === 0) return 0;
+  const n = amount * density;
+  const integer = Math.round(n);
+  return integer >= 1 && Math.abs(n - integer) <= 4 * Number.EPSILON * n
+    ? integer : Math.max(1, Math.ceil(n));
+}
+
 export function depositFood(pellets, amount, region, settings, random) {
   if (amount === 0) return 0;
   if (!(amount > 0 && Number.isFinite(amount))) throw new RangeError("Invalid food amount.");
-  const {foodSupply, pelletCount} = settings.params;
-  const count = amount === foodSupply ? pelletCount :
-    foodSupply ? Math.max(1, Math.ceil(amount / foodSupply * pelletCount)) : 1;
-  const piece = amount / count;
+  const {pelletsPerFood} = settings.params;
+  const count = pelletCountFor(amount, pelletsPerFood);
+  // Incoming and initial food use full pieces and at most one smaller
+  // remainder. Keep recycled material evenly spread within its footprint.
+  const piece = region || count === 1 || Math.abs(amount * pelletsPerFood - count) <= 4 * Number.EPSILON * count
+    ? amount / count : 1 / pelletsPerFood;
   if (!(piece > 0) || !Number.isSafeInteger(count) || count > 0xffffffff - pellets.length)
     throw new RangeError("The chosen pellet size cannot represent this deposit.");
   // Give the final pellet the residual. No fractional mass waits off the dish.

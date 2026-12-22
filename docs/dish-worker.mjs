@@ -1,28 +1,72 @@
-import {makeRun, restore} from "./run.mjs";
+import {makeTimeline} from "./timeline.mjs?v=10";
+import {makeRun, restore} from "./run.mjs?v=10";
 const RATE_INTERVAL = 750;
 let run;
 let timer;
 let running = false;
 let busy = false;
-let speed = 60;
+let speed = 0;
 let refresh = 500;
 let pauseAt = 0;
 let nextTick, lastFrame, rateTick, rateTime;
 let frame = 0, waitingForFrame = 0;
 let reason = "paused";
 
-function publish(wait = false) {
-  const {sim, totals, history, latest, peak, recentBirths, recentAttempts} = run;
-  const sample = {...run.sample(), recentBirths, recentAttempts};
+let timeline, seekTimer;
+
+function view(source) {
+  const {sim, totals, history, latest, peak, recentBirths, recentAttempts} = source;
+  const sample = {...source.sample(), recentBirths, recentAttempts};
   let maxGeneration = null;
   for (const entity of sim.entities) maxGeneration = Math.max(maxGeneration ?? 0, entity.generation);
+  return {
+    seed: sim.seed, settings: sim.settings, sample, pellets: sim.pellets,
+    entities: sim.entities, totals, history, latest, peak, maxGeneration,
+  };
+}
+
+function publish(wait = false) {
   lastFrame = performance.now();
   frame++;
   if (wait) waitingForFrame = frame;
-  postMessage({
-    type: "frame", frame, wait, running, reason, seed: sim.seed, settings: sim.settings,
-    sample, pellets: sim.pellets, entities: sim.entities, totals, history, latest, peak, maxGeneration,
-  });
+  postMessage({type: "frame", frame, wait, running, reason, first: timeline.first, ...view(run)});
+}
+
+function cancelSeek() {
+  clearTimeout(seekTimer);
+  seekTimer = undefined;
+}
+
+function seek({id, tick, preview}) {
+  cancelSeek();
+  let start = true;
+  let previous = performance.now();
+  function batch() {
+    try {
+      if (start) {
+        timeline.begin(tick);
+        start = false;
+      }
+      if (timeline.advance(performance.now() + 8)) {
+        postMessage({type: "past", id, ...view(timeline.cursor)});
+        return;
+      }
+      // During a drag, show a real intermediate frame and label it with
+      // its actual tick. The exact target follows unless superseded.
+      if (preview && tick - timeline.cursor.sim.tick <= timeline.stride) {
+        postMessage({type: "past", id, ...view(timeline.cursor)});
+        preview = false;
+      }
+      if (performance.now() - previous > 350) {
+        postMessage({type: "seeking", id, tick: timeline.cursor.sim.tick});
+        previous = performance.now();
+      }
+      seekTimer = setTimeout(batch, 0);
+    } catch (error) {
+      postMessage({type: "seek-error", id, message: error.message});
+    }
+  }
+  batch();
 }
 
 function tickRate(now) {
@@ -44,6 +88,7 @@ function stop(state = "paused") {
 
 function tick() {
   run.step();
+  timeline.remember();
   if (!run.sim.entities.length) stop("extinct");
   else if (run.sim.tick === pauseAt) stop("checkpoint");
 }
@@ -87,10 +132,13 @@ async function replace(data) {
   }
   try {
     const next = data.type === "load" ? await restore(data.saved) : await makeRun(data.seed, data.settings);
+    const nextTimeline = await makeTimeline(next);
+    cancelSeek();
+    timeline = nextTimeline;
     run = next;
     stop(run.sim.entities.length ? "paused" : "extinct");
     publish();
-    postMessage({type: "replaced", loaded: data.type === "load", playback: data.saved?.playback});
+    postMessage({type: "replaced", loaded: data.type === "load", changeTicks: run.changes.map(c => c.tick), playback: data.saved?.playback});
   } finally {
     busy = false;
   }
@@ -124,6 +172,14 @@ self.onmessage = async ({data}) => {
     }
 
     switch (data.type) {
+      case "seek":
+        seek(data);
+        break;
+      case "live":
+        cancelSeek();
+        timeline.cursor = null;
+        if (running && refresh) publish();
+        break;
       case "run":
         if (running || !run.sim.entities.length || reason === "error") return;
         running = true;

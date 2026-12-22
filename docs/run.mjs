@@ -1,6 +1,6 @@
-import {initialFactors} from "./simulation/factors.mjs?v=9";
-import {Simulation, VERSION, counters} from "./simulation/model.mjs?v=9";
-import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=9";
+import {initialFactors} from "./simulation/factors.mjs?v=10";
+import {Simulation, VERSION, counters} from "./simulation/model.mjs?v=10";
+import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=10";
 
 
 const HISTORY_INTERVAL = 10;
@@ -60,12 +60,22 @@ class Run {
     else this.changes.push(change);
   }
 
+  // Historical views have their own mutable state. Rows and samples are
+  // append-only, so checkpoints can share their contents safely.
+  fork() {
+    return Object.assign(Object.create(Run.prototype), this, {
+      sim: this.sim.fork(), totals: {...this.totals}, changes: [],
+      recent: this.recent.slice(), history: this.history.slice(), legacyStart: undefined,
+    });
+  }
+
   save() {
     return structuredClone({
-      format: RUN_FORMAT, version: 2, engine: VERSION, seed: this.sim.seed,
+      format: RUN_FORMAT, version: 3, engine: VERSION, seed: this.sim.seed,
       initialSettings: this.initialSettings, tick: this.sim.tick, changes: this.changes,
       state: this.sim.checkpoint(), totals:this.totals, recent:this.recent,
       peak:this.peak, history:this.history,
+      ...(this.legacyStart ? {legacyStart: this.legacyStart} : {}),
     });
   }
 }
@@ -77,18 +87,33 @@ async function makeRun(seed, settings) {
 }
 
 async function restore(saved) {
-  if (saved?.format !== RUN_FORMAT || saved.version !== 2 || saved.engine !== VERSION ||
-      saved.state?.tick !== saved.tick || !Array.isArray(saved.changes))
-    throw new Error("Choose a continuous-space run saved with v" + VERSION + ".");
+  const legacy = saved?.version === 2 && saved.engine === "0.8.0";
+  if (saved?.format !== RUN_FORMAT || (!legacy && (saved.version !== 3 || saved.engine !== VERSION)) ||
+      saved.state?.engine !== saved.engine || saved.state.tick !== saved.tick || !Array.isArray(saved.changes) ||
+      saved.initialSettings?.schemaVersion !== (legacy ? 7 : 8) ||
+      saved.state.settings?.schemaVersion !== saved.initialSettings.schemaVersion)
+    throw new Error("Choose a continuous-space run from v0.8.0 or v" + VERSION + ".");
   const initial = settingsFromFile(saved.initialSettings);
   const next = await makeRun(saved.seed, initial);
-  next.sim.restore(saved.state);
+  next.sim.restore({...saved.state, engine: VERSION});
+  // v0.8 used different fractional deposits. Keep that actual boundary
+  // once, including on re-save, instead of re-simulating it with v0.9 rules.
+  if (legacy) {
+    if (saved.legacyStart) throw new Error("Unexpected nested checkpoint.");
+    next.legacyStart = saved;
+  } else if (saved.legacyStart) {
+    const base = saved.legacyStart;
+    if (base.version !== 2 || base.engine !== "0.8.0" || base.seed !== saved.seed ||
+        !Number.isSafeInteger(base.tick) || base.tick < 0 || base.tick > saved.tick)
+      throw new Error("Invalid starting checkpoint.");
+    next.legacyStart = base;
+  }
   let previous = -1;
   for (const change of saved.changes) {
     if (!Number.isSafeInteger(change?.tick) || change.tick <= previous || change.tick > saved.tick ||
         !change.params || Object.keys(change.params).length !== Object.keys(initial.params).length)
       throw new Error("Invalid parameter history.");
-    const params = settingsFor({...initial,params:change.params}).params;
+    const params = settingsFor({...saved.initialSettings,params:change.params}).params;
     next.changes.push({tick:change.tick,params});
     previous = change.tick;
   }

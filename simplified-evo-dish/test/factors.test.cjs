@@ -27,7 +27,7 @@ test("all four response factors start equal and can be set independently", () =>
   const individual = settingsFor({mutation: custom});
   assert.deepEqual(initialFactors(individual.mutation), custom);
   assert.deepEqual(settingsFromFile(JSON.parse(JSON.stringify(individual))), individual);
-  assert.deepEqual(settingsFromFile({format: "evo-dish-continuous-preset", version: 7,
+  assert.deepEqual(settingsFromFile({format: "evo-dish-continuous-preset", version: 8,
     name: "four", settings: individual}), individual);
   assert.throws(() => settingsFromFile({schemaVersion: 7, mutation: {factor: 1.2}}), /Unknown/);
   assert.throws(() => settingsFromFile({schemaVersion: 5, mutation: custom}), /continuous-space settings v7/);

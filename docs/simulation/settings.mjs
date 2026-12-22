@@ -1,5 +1,5 @@
-import {factorKeys} from "./factors.mjs?v=9";
-import defaults from "./defaults.json?v=9" with {type: "json"};
+import {factorKeys} from "./factors.mjs?v=10";
+import defaults from "./defaults.json?v=10" with {type: "json"};
 
 const SCHEMA_VERSION = defaults.schemaVersion;
 function record(value, label) {
@@ -18,26 +18,44 @@ function overlay(base, changes, label) {
 }
 function fraction(x) { return x >= 0 && x <= 1; }
 function count(x) { return Number.isSafeInteger(x) && x >= 0; }
+// An old pellet count only described incoming food at its former supply.
+// With zero supply, use the reference supply to recover a finite density.
+function upgradeParams(params) {
+  const {pelletCount = defaults.params.foodSupply * defaults.params.pelletsPerFood, ...rest} = record(params, "v7 parameters");
+  if (Object.hasOwn(rest, "pelletsPerFood") || !count(pelletCount) || pelletCount < 1)
+    throw new TypeError("Invalid v7 pellet count.");
+  return {...rest, pelletsPerFood: pelletCount / (rest.foodSupply || defaults.params.foodSupply)};
+}
+
 function settingsFor(input = {}) {
   record(input, "settings");
   let source = input;
   if (Object.hasOwn(input, "format")) {
     keys(input, ["format", "version", "name", "settings"], "preset");
-    if (input.format !== "evo-dish-continuous-preset" || input.version !== SCHEMA_VERSION)
-      throw new Error("Choose a continuous-space Evoset v7. Use the hex engine for older files.");
+    if (input.format !== "evo-dish-continuous-preset" || ![7, SCHEMA_VERSION].includes(input.version))
+      throw new Error("Choose a continuous-space Evoset v7 or v8. Use the hex engine for older files.");
     source = record(input.settings, "preset settings");
+    if (source.schemaVersion !== undefined && source.schemaVersion !== input.version)
+      throw new Error("Preset and settings versions differ.");
+    source = {...source, schemaVersion: input.version};
     if (!["setup","params","mutation"].every(key => Object.hasOwn(source,key)))
       throw new Error("A preset requires setup, params and mutation.");
   }
+  if (source.schemaVersion === 7)
+    source = {...source, schemaVersion: SCHEMA_VERSION, params: upgradeParams(source.params ?? {})};
   if (Object.hasOwn(source, "schemaVersion") && source.schemaVersion !== SCHEMA_VERSION)
-    throw new Error("Unsupported settings version. Choose a continuous-space v7 file.");
+    throw new Error("Unsupported settings version. Choose a continuous-space v7 or v8 file.");
   keys(source, ["schemaVersion", "setup", "params", "mutation"], "model");
   const setup = overlay(defaults.setup, source.setup === undefined ? {} : source.setup, "setup");
   const params = overlay(defaults.params, source.params === undefined ? {} : source.params, "params");
   const mutation = overlay(defaults.mutation, source.mutation === undefined ? {} : source.mutation, "mutation");
   if (!(setup.radius > 0 && Number.isFinite(setup.radius**2) && setup.radius**2 > 0 && setup.density > 0)
-    || !count(setup.founders) || !(count(params.pelletCount) && params.pelletCount > 0))
-    throw new RangeError("Use positive radius and density, a positive whole pellet count and a nonnegative whole founder count.");
+    || !count(setup.founders))
+    throw new RangeError("Use positive radius and density and a nonnegative whole founder count.");
+  if (!(params.pelletsPerFood > 0 && Number.isFinite(1 / params.pelletsPerFood)))
+    throw new RangeError("Pellets per food unit must be positive.");
+  if (Math.max(setup.initialFood, params.foodSupply) * params.pelletsPerFood > 0xffffffff)
+    throw new RangeError("Too many pellets for this deposit.");
   if (setup.initialMass * 0.01 <= 0 || setup.initialEnergy < 0 || setup.initialFood < 0 || setup.weightRange < 0 || setup.biasLow > setup.biasHigh) throw new RangeError("Invalid founder mass, resources or gene ranges.");
   if (Object.values(params).some(value => typeof value === "number" && value < 0) || params.energyPerFood <= 0) throw new RangeError("Physical parameters must be nonnegative and energyPerFood must be positive.");
   for (const key of ["failedAttemptFraction", "growthProbability", "growthFraction", "divisionLoss", "suddenDeath"]) if (!fraction(params[key])) throw new RangeError(key + " must lie between 0 and 1.");
@@ -64,8 +82,8 @@ function settingsFor(input = {}) {
 // use the current schema. Never reinterpret an unversioned historical file.
 function settingsFromFile(input) {
   record(input, "settings file");
-  if (!Object.hasOwn(input, "format") && input.schemaVersion !== SCHEMA_VERSION)
-    throw new Error("Choose continuous-space settings v7. Hex files belong to the hex engine.");
+  if (!Object.hasOwn(input, "format") && ![7, SCHEMA_VERSION].includes(input.schemaVersion))
+    throw new Error("Choose continuous-space settings v7 or v8. Hex files belong to the hex engine.");
   return settingsFor(input);
 }
 export {settingsFor, settingsFromFile};

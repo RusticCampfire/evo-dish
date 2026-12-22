@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111916">
   <title>Evo Dish · Continuous space</title>
-  <link rel="stylesheet" href="./dish.css?v=9">
-  <script type="module" src="./dish.mjs?v=9"></script>
+  <link rel="stylesheet" href="./dish.css?v=10">
+  <script type="module" src="./dish.mjs?v=10"></script>
 </head>
 <body>
   <header class="site-header">
@@ -36,19 +36,19 @@
             <select id="speed">
               <option value="1">1 tick/s</option>
               <option value="5">5 ticks/s</option>
-              <option value="10" selected>10 ticks/s</option>
+              <option value="10">10 ticks/s</option>
               <option value="25">25 ticks/s</option>
               <option value="60">60 ticks/s</option>
               <option value="240">240 ticks/s</option>
               <option value="960">960 ticks/s</option>
-              <option value="0">Max</option>
+              <option value="0" selected>Max</option>
             </select>
           </label>
           <label class="speed" for="refresh">Display refresh
             <select id="refresh">
               <option value="0">Every tick</option>
-              <option value="100" selected>0.1 s</option>
-              <option value="500">0.5 s</option>
+              <option value="100">0.1 s</option>
+              <option value="500" selected>0.5 s</option>
               <option value="1000">1 s</option>
               <option value="2000">2 s</option>
               <option value="5000">5 s</option>
@@ -60,7 +60,7 @@
       <div class="lab-column">
         <section class="panel dish" aria-labelledby="dish-heading">
           <header class="panel-heading">
-            <h2 id="dish-heading">Dish <span id="dish-size" class="version"></span></h2>
+            <h2 id="dish-heading">Dish <span id="dish-size" class="version"></span><span class="version" id="view-state" hidden></span></h2>
             <div class="legend"><span>Pellets</span><span>Entities</span></div>
           </header>
           <canvas id="dish" tabindex="0" aria-label="Continuous dish. Click an entity to follow it. Arrow keys select adjacent IDs. Escape clears the selection."></canvas>
@@ -101,6 +101,21 @@
           </header>
           <canvas id="history" role="img" aria-label="Selected simulation chart"></canvas>
           <p id="sigmoid-note" class="form-note chart-note" hidden></p>
+          <div class="timeline" role="group" aria-label="Explore the run">
+            <label for="view-tick">Tick
+              <input id="view-tick" type="number" step="1" min="0" value="0" disabled
+                title="Enter a tick and press Enter to inspect it">
+            </label>
+            <div class="track">
+              <input id="timeline" type="range" min="0" max="0" step="1" value="0" disabled
+                aria-label="View a past tick" aria-describedby="timeline-help">
+              <div id="change-marks" aria-hidden="true"></div>
+            </div>
+            <button type="button" id="go-live" disabled title="Follow the latest tick">
+              <span id="live-label">Live</span> <span id="latest-tick">0</span>
+            </button>
+            <span class="visually-hidden" id="timeline-help">Drag or use the arrow keys to view a tick. End returns to live. Gold marks show parameter changes. Playback continues until paused.</span>
+          </div>
         </section>
       </div>
       <aside class="run-rail" aria-label="Run summary and tools">
@@ -153,57 +168,60 @@
       <aside class="sidebar" aria-label="Model settings">
         <section class="panel" aria-labelledby="setup-heading">
           <header class="panel-heading"><h2 id="setup-heading">Model parameters</h2></header>
+          <p id="review-note" class="form-note" hidden>Viewing past settings. Return to live to make changes.</p>
           <form id="setup">
-            <label for="preset">Preset</label>
-            <select id="preset">
-              <option value="">Custom</option>
-              <option value="default" selected>Continuous 01</option>
-              <option value="still">No stirring</option>
-            </select>
-            <label for="seed">Seed</label>
-            <input id="seed" name="seed" value="evo-dish-01" required spellcheck="false">
-            <p class="form-note">Live fields update as you edit. Start a new run to change the geometry or founders.</p>
-            <div class="form-actions run-actions">
-              <button class="primary" type="submit" id="start" disabled>Start new run</button>
-              <button type="button" id="apply" disabled>Apply all live values</button>
-            </div>
-            <p class="form-note" id="settings-note" role="status"></p>
-            <div id="parameter-groups">
-              <details id="factor-editor">
-                <summary>Response factors</summary>
-                <div class="factor-controls">
-                  <label for="factorInheritance">How factors change</label>
-                  <select id="factorInheritance" name="mutation.factorInheritance">
-                    <option value="fixed">Fixed</option>
-                    <option value="relative">Inherited · relative</option>
-                    <option value="retention">Inherited · retention</option>
-                    <option value="log">Inherited · logarithmic</option>
-                  </select>
-                  <table aria-label="Initial response factors">
-                    <thead><tr><th></th><th scope="col">Height</th><th scope="col">Width</th></tr></thead>
-                    <tbody>
-                      <tr><th scope="row">Widen ×</th>
-                        <td><input aria-label="Widen height" id="widenHeight" type="number" step="any" min="1" required></td>
-                        <td><input aria-label="Widen width" id="widenWidth" type="number" step="any" min="1" required></td>
-                      </tr>
-                      <tr><th scope="row">Tighten ÷</th>
-                        <td><input aria-label="Tighten height" id="tightenHeight" type="number" step="any" min="1" required></td>
-                        <td><input aria-label="Tighten width" id="tightenWidth" type="number" step="any" min="1" required></td>
-                      </tr>
-                    </tbody>
-                  </table>
-                  <p class="form-note" id="factor-note"></p>
-                </div>
-              </details>
-            </div>
-            <div class="form-actions file-actions">
-              <button type="button" id="import-settings">Load settings</button>
-              <button type="button" id="download" disabled>Download settings</button>
-              <button type="button" id="save-preset">Save preset</button>
-              <button type="button" id="remove-preset" hidden>Delete preset</button>
-              <input type="file" id="settings-file" accept=".json,.evoset,application/json" hidden>
-            </div>
-            <p class="active-run" id="active-run"></p>
+            <fieldset id="editor-fields">
+              <label for="preset">Preset</label>
+              <select id="preset">
+                <option value="">Custom</option>
+                <option value="default" selected>Continuous 01</option>
+                <option value="still">No stirring</option>
+              </select>
+              <label for="seed">Seed</label>
+              <input id="seed" name="seed" value="evo-dish-01" required spellcheck="false">
+              <p class="form-note">Live fields update as you edit. Start a new run to change the geometry or founders.</p>
+              <div class="form-actions run-actions">
+                <button class="primary" type="submit" id="start" disabled>Start new run</button>
+                <button type="button" id="apply" disabled>Apply all live values</button>
+              </div>
+              <p class="form-note" id="settings-note" role="status"></p>
+              <div id="parameter-groups">
+                <details id="factor-editor">
+                  <summary>Response factors</summary>
+                  <div class="factor-controls">
+                    <label for="factorInheritance">How factors change</label>
+                    <select id="factorInheritance" name="mutation.factorInheritance">
+                      <option value="fixed">Fixed</option>
+                      <option value="relative">Inherited · relative</option>
+                      <option value="retention">Inherited · retention</option>
+                      <option value="log">Inherited · logarithmic</option>
+                    </select>
+                    <table aria-label="Initial response factors">
+                      <thead><tr><th></th><th scope="col">Height</th><th scope="col">Width</th></tr></thead>
+                      <tbody>
+                        <tr><th scope="row">Widen ×</th>
+                          <td><input aria-label="Widen height" id="widenHeight" type="number" step="any" min="1" required></td>
+                          <td><input aria-label="Widen width" id="widenWidth" type="number" step="any" min="1" required></td>
+                        </tr>
+                        <tr><th scope="row">Tighten ÷</th>
+                          <td><input aria-label="Tighten height" id="tightenHeight" type="number" step="any" min="1" required></td>
+                          <td><input aria-label="Tighten width" id="tightenWidth" type="number" step="any" min="1" required></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <p class="form-note" id="factor-note"></p>
+                  </div>
+                </details>
+              </div>
+              <div class="form-actions file-actions">
+                <button type="button" id="import-settings">Load settings</button>
+                <button type="button" id="download" disabled>Download settings</button>
+                <button type="button" id="save-preset">Save preset</button>
+                <button type="button" id="remove-preset" hidden>Delete preset</button>
+                <input type="file" id="settings-file" accept=".json,.evoset,application/json" hidden>
+              </div>
+              <p class="active-run" id="active-run"></p>
+            </fieldset>
           </form>
         </section>
       </aside>

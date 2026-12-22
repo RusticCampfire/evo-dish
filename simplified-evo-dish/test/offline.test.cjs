@@ -78,3 +78,44 @@ test("calibration runner emits matched histories with provisional settings",()=>
   assert.equal(rows[0].hatchTick,null);
   assert.equal(rows[0].birthsPerTick,rows[0].windows[0].births/3);
 });
+
+test("the offline viewer can seek while running and return live without modifying the trajectory",async()=>{
+  const frames=[], past=[];
+  const scope={crypto,TextEncoder,performance,structuredClone,setTimeout,clearTimeout,
+    self:{},postMessage:msg=>{
+      if(msg.type==="error" || msg.type==="seek-error") throw Error(msg.message);
+      if(msg.type==="frame")frames.push(structuredClone(msg));
+      if(msg.type==="past")past.push(structuredClone(msg));
+    }};
+  vm.runInNewContext(worker,scope);
+  const send=(type,body={})=>scope.self.onmessage({data:structuredClone({type,...body})});
+  const until=async condition=>{
+    const limit=performance.now()+5000;
+    while(!condition()){
+      if(performance.now()>limit)throw Error("Worker stalled");
+      await new Promise(resolve=>setTimeout(resolve,5));
+    }
+  };
+  const seed="running-replay";
+  const settings={setup:{founders:5,radius:1},params:{foodSupply:1,suddenDeath:0,persistence:0,connectionCost:0}};
+  const control=new Simulation({settings,seed});
+  await send("new",{seed,settings});
+  for(let i=0;i<15;i++)await send("step");
+  const expected=frames[7];
+  await send("timing",{speed:0,refresh:0,pauseAt:18});
+  await send("run");
+  await until(()=>frames.at(-1).wait);
+  await send("seek",{tick:7,id:1});
+  await until(()=>past.length);
+  for(const key of ["settings","entities","pellets","sample","totals","latest","history"])
+    assert.deepEqual(past[0][key],expected[key]);
+  await send("live");
+  for(const tick of [16,17]){
+    await until(()=>frames.at(-1).sample.tick===tick);
+    await send("painted",{frame:frames.at(-1).frame});
+  }
+  await until(()=>frames.at(-1).reason==="checkpoint");
+  for(let t=0;t<18;t++)control.step();
+  assert.deepEqual(frames.at(-1).entities,control.entities);
+  assert.deepEqual(frames.at(-1).pellets,control.pellets);
+});

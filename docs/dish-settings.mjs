@@ -1,5 +1,6 @@
-import {factorKeys} from "./simulation/factors.mjs?v=9";
-import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=9";
+import {factorKeys} from "./simulation/factors.mjs?v=10";
+import {settingsFor, settingsFromFile} from "./simulation/settings.mjs?v=10";
+import {pelletCountFor} from "./simulation/space.mjs?v=10";
 
 const STORAGE_KEY = "evo-dish.continuous-presets.v1";
 const GROUPS = [
@@ -9,7 +10,7 @@ const GROUPS = [
   ]],
   ["Environment", "params", [
     ["foodSupply", "Food supply", "F / tick", 0],
-    ["pelletCount", "New pellets", "per tick", 1, undefined, 1],
+    ["pelletsPerFood", "Pellets", "per food unit (F)", 0],
     ["leap", "Stirring distance", "per tick", 0],
     ["suddenDeath", "Sudden death probability", "per tick", 0, 1],
   ]],
@@ -83,6 +84,22 @@ function explainFactors() {
   byId("factor-note").textContent = notes[mode];
 }
 
+const portion = document.createElement("output");
+portion.className = "portion";
+portion.setAttribute("for", "foodSupply pelletsPerFood");
+const foodNumber = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 5});
+function describeFood() {
+  const density = fields.params.get("pelletsPerFood").valueAsNumber;
+  const supply = fields.params.get("foodSupply").valueAsNumber;
+  const valid = density > 0 && Number.isFinite(1 / density) && supply >= 0;
+  const count = pelletCountFor(supply, density);
+  const partial = count - supply * density > 4 * Number.EPSILON * count;
+  portion.textContent = !valid ? "Use a positive pellet density and a nonnegative supply." :
+    !Number.isSafeInteger(count) || count > 0xffffffff ? "Too many pellets." :
+    foodNumber.format(1 / density) + " F per pellet · " + count.toLocaleString() + " per tick" +
+    (partial ? " (one partial)" : "");
+}
+
 function mountGroups(onLiveEdit) {
   for (const key of ["factorInheritance", ...factorKeys]) {
     const input = byId(key);
@@ -122,6 +139,10 @@ function mountGroups(onLiveEdit) {
       row.append(input);
       container.append(row);
       fields[section].set(key, input);
+      if (key === "pelletsPerFood") {
+        input.setAttribute("aria-label", "Pellets per food unit");
+        container.append(portion);
+      }
     }
     if (section === "mutation") {
       const row = document.createElement("label");
@@ -151,6 +172,7 @@ function mountGroups(onLiveEdit) {
   groups.addEventListener("input", ({target}) => {
     selectPreset("");
     if (!liveField(target)) return;
+    if (target.id === "foodSupply" || target.id === "pelletsPerFood") describeFood();
     cancelEdit(target);
     if (target.validity.valid) liveTimers.set(target, setTimeout(() => commit(target), 350));
   });
@@ -176,9 +198,12 @@ function writeFields(settings) {
     for (const [key, input] of entries) input.value = settings[section][key];
   }
   explainFactors();
+  describeFood();
 }
 
 function readField(input) {
+  if (input.id === "pelletsPerFood" && !(input.valueAsNumber > 0))
+    throw new Error("Pellets per food unit must be positive.");
   if (!input.validity.valid) {
     input.closest("details").open = true;
     input.reportValidity();
@@ -294,7 +319,33 @@ export function mountEditor(onLiveEdit) {
   mountGroups(onLiveEdit);
   writeFields(defaults);
   mountPresets();
+  let draft;
+  const box = byId("editor-fields");
   return {
+    preview(frame) {
+      // Preserve uncommitted setup, preset and seed fields verbatim while
+      // showing the exact settings that were active at the selected tick.
+      if (frame) {
+        if (!draft) {
+          cancelScheduled();
+          draft = Array.from(box.querySelectorAll("input:not([type=file]),select"), el => [el, el.value]);
+          box.disabled = true;
+          byId("review-note").hidden = false;
+          notes.hidden = true;
+        }
+        writeFields(frame.settings);
+        seed.value = frame.seed;
+        presets.value = "";
+      } else if (draft) {
+        for (const [el, value] of draft) el.value = value;
+        draft = null;
+        box.disabled = false;
+        byId("review-note").hidden = true;
+        notes.hidden = false;
+        explainFactors();
+        describeFood();
+      }
+    },
     note, readSettings, readLiveSettings, cancelScheduled,
     readSeed() {
       if (!seed.reportValidity()) throw new Error("Enter a seed for the new run.");

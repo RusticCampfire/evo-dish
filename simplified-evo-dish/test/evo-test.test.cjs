@@ -4,13 +4,13 @@ const assert=require("node:assert/strict");
 const {runEvolution}=require("../evo-test.cjs");
 const {settingsFor} = require("../settings.cjs");
 test("evolutionary score is reconstructed from the trace; seed is replayable",()=>{
-  const opts={settings:settingsFor({setup:{founders:3, radius:1},params:{foodSupply:3,pelletCount:6,suddenDeath:0,persistence:0,connectionCost:0,growthProbability:0}}),id:1,ticks:1000};
+  const opts={settings:settingsFor({setup:{founders:3, radius:1},params:{foodSupply:3,pelletsPerFood:2,suddenDeath:0,persistence:0,connectionCost:0,growthProbability:0}}),id:1,ticks:1000};
   const r=runEvolution(opts);
   assert.deepEqual(runEvolution(opts),r);
   assert.equal(r.ticks,1000);assert.equal(r.trace.length,1000);assert.equal(r.windows.length,2);
   assert.equal(r.seed,"adaptive-continuous-01");
   assert.equal(r.protocol,"adaptive-continuous-v1");
-  assert.equal(r.settings.schemaVersion,7);
+  assert.equal(r.settings.schemaVersion,8);
   const last=r.trace.slice(-r.measurementWindow);
   assert.equal(last.reduce((a,b)=>a+b[0],0),r.births);
   assert.equal(last.reduce((a,b)=>a+b[1],0),r.attempts);

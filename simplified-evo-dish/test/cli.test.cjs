@@ -19,7 +19,7 @@ test("CLI reads only the new preset format and reproduces the JSON report", t =>
   const saved=readFileSync(out,"utf8");
   assert.equal(execFileSync(process.execPath,args,{encoding:"utf8"}),saved);
   const r=JSON.parse(saved);
-  assert.equal(r.version,"0.8.0");
+  assert.equal(r.version,"0.9.0");
   assert.deepEqual(r.settings.mutation,preset.settings.mutation);
   assert.equal(r.settings.params.leap,1);
   writeFileSync(config,JSON.stringify({...preset,format:"petri-dish-preset",version:2}));
