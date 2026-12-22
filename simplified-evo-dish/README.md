@@ -1,6 +1,6 @@
 # Evo Dish command-line engine
 
-Run the following examples from the repository root with Node.js 22.12 or newer. The [browser simulator](https://rusticcampfire.github.io/petri-dish/) uses the same [model](../SPECIFICATION.md).
+Run the following examples from the repository root with Node.js 22.12 or newer. The [browser simulator](https://rusticcampfire.github.io/evo-dish/) uses the same [model](../SPECIFICATION.md).
 
 ```sh
 node --test simplified-evo-dish/test/*.test.cjs
@@ -27,4 +27,4 @@ For per-tick birth, attempt and population counts, use the trace runner with a n
 node simplified-evo-dish/evo-test.cjs --config Continuous-01.evoset --id 1 --ticks 25000 --seed evo-dish-01 --out trace-01.json
 ```
 
-[Previous hex engine and CLI](https://github.com/RusticCampfire/petri-dish/tree/f1e5db89d75e72886d28a57d5f065f7477f5089f/simplified-evo-dish)
+[Previous hex engine and CLI](https://github.com/RusticCampfire/evo-dish/tree/f1e5db89d75e72886d28a57d5f065f7477f5089f/simplified-evo-dish)

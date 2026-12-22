@@ -1,12 +1,12 @@
 # Evo Dish · Continuous space
 
-**[Run Evo Dish v0.9.0](https://rusticcampfire.github.io/petri-dish/)** · [Model](SPECIFICATION.md) · [Command line](simplified-evo-dish/README.md) · [Previous hex simulator](https://rusticcampfire.github.io/petri-dish/hex/)
+**[Run Evo Dish v0.9.0](https://rusticcampfire.github.io/evo-dish/)** · [Model](SPECIFICATION.md) · [Command line](simplified-evo-dish/README.md) · [Previous hex simulator](https://rusticcampfire.github.io/evo-dish/hex/)
 
 Watch entities compete for food, grow and reproduce in a circular dish. Click an entity to follow it and see how its feeding area changes with mass. All simulation work runs locally in your browser.
 
-For offline use, [download the standalone file](https://github.com/RusticCampfire/petri-dish/raw/refs/heads/main/Evo-Dish-Continuous.html) and open it in a modern browser. Press **Run** to start or **Step** to advance one tick.
+For offline use, [download the standalone file](https://github.com/RusticCampfire/evo-dish/raw/refs/heads/main/Evo-Dish-Continuous.html) and open it in a modern browser. Press **Run** to start or **Step** to advance one tick.
 
-Settings now use schema 8. The app also imports continuous v7 presets and v0.8.0 checkpoints. For earlier hex runs, use the [v0.6.0 simulator](https://rusticcampfire.github.io/petri-dish/hex/) and its [archived source](https://github.com/RusticCampfire/petri-dish/tree/f1e5db89d75e72886d28a57d5f065f7477f5089f). The [two-regime control](https://github.com/RusticCampfire/petri-dish/tree/37ab63c32ea35de3fc48615f3578640a631f590c) also remains available.
+Settings now use schema 8. The app also imports continuous v7 presets and v0.8.0 checkpoints. For earlier hex runs, use the [v0.6.0 simulator](https://rusticcampfire.github.io/evo-dish/hex/) and its [archived source](https://github.com/RusticCampfire/evo-dish/tree/f1e5db89d75e72886d28a57d5f065f7477f5089f). The [two-regime control](https://github.com/RusticCampfire/evo-dish/tree/37ab63c32ea35de3fc48615f3578640a631f590c) also remains available.
 
 ## Explore a run
 

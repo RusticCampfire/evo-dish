@@ -1,6 +1,6 @@
 # Evo Dish v0.9.0
 
-The browser and headless runners share the continuous-space model. The [v0.6.0 specification](https://github.com/RusticCampfire/petri-dish/blob/f1e5db89d75e72886d28a57d5f065f7477f5089f/SPECIFICATION.md) describes the earlier hex world.
+The browser and headless runners share the continuous-space model. The [v0.6.0 specification](https://github.com/RusticCampfire/evo-dish/blob/f1e5db89d75e72886d28a57d5f065f7477f5089f/SPECIFICATION.md) describes the earlier hex world.
 
 ## Geometry and food
 
