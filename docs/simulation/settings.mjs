@@ -1,11 +1,11 @@
 import {factorKeys} from "./factors.mjs?v=10";
-import defaults from "./defaults.json?v=12" with {type: "json"};
+import defaults from "./defaults.json?v=15" with {type: "json"};
 
 const SCHEMA_VERSION = defaults.schemaVersion;
 // In inherited modes each entity carries its own four factors. The editor
 // values in those modes are founder settings, never population overrides.
 export function liveMutationKeys(mode) {
-  const keys = ["minHeight", "minWidth", "tightening"];
+  const keys = ["minHeight", "minWidth"];
   return mode === "fixed" ? [...keys, ...factorKeys] : keys;
 }
 
@@ -35,6 +35,15 @@ function upgradeParams(params) {
   return {...rest, pelletsPerFood: pelletCount / (rest.foodSupply || defaults.params.foodSupply)};
 }
 
+// Normalize the old default at import only. Other rules cannot be replayed faithfully.
+function importedMutation(mutation) {
+  if (!Object.hasOwn(record(mutation, "mutation"), "tightening")) return mutation;
+  const {tightening, ...values} = mutation;
+  if (tightening !== "daughter-only")
+    throw new Error("This file uses a retired division rule. Open it with its original simulator.");
+  return values;
+}
+
 function settingsFor(input = {}) {
   record(input, "settings");
   let source = input;
@@ -56,7 +65,9 @@ function settingsFor(input = {}) {
   keys(source, ["schemaVersion", "setup", "params", "mutation"], "model");
   const setup = overlay(defaults.setup, source.setup === undefined ? {} : source.setup, "setup");
   const params = overlay(defaults.params, source.params === undefined ? {} : source.params, "params");
-  const mutation = overlay(defaults.mutation, source.mutation === undefined ? {} : source.mutation, "mutation");
+  const mutationInput = source.mutation === undefined ? {} :
+    (source.schemaVersion ? importedMutation(source.mutation) : source.mutation);
+  const mutation = overlay(defaults.mutation, mutationInput, "mutation");
   if (!(setup.radius > 0 && Number.isFinite(setup.radius**2) && setup.radius**2 > 0 && setup.density > 0)
     || !count(setup.founders))
     throw new RangeError("Use positive radius and density and a nonnegative whole founder count.");
@@ -68,7 +79,7 @@ function settingsFor(input = {}) {
   if (Object.values(params).some(value => typeof value === "number" && value < 0) || params.energyPerFood <= 0) throw new RangeError("Physical parameters must be nonnegative and energyPerFood must be positive.");
   for (const key of ["failedAttemptFraction", "growthProbability", "growthFraction", "divisionLoss", "suddenDeath"]) if (!fraction(params[key])) throw new RangeError(key + " must lie between 0 and 1.");
   if (params.offspringShare <= 0 || params.offspringShare >= 1) throw new RangeError("offspringShare must lie strictly between 0 and 1.");
-  const {height, width, minHeight, minWidth, tightening} = mutation;
+  const {height, width, minHeight, minWidth} = mutation;
   if (height <= 0 || !fraction(height) || width <= 0) {
     throw new RangeError("Mutation requires 0 < height <= 1 and width > 0.");
   }
@@ -81,9 +92,6 @@ function settingsFor(input = {}) {
   if (!fraction(minHeight) || minWidth < 0) {
     throw new RangeError("Mutation minHeight must be between 0 and 1 and minWidth must be nonnegative.");
   }
-  if (tightening !== "daughter-only" && tightening !== "shared") {
-    throw new RangeError('Use "daughter-only" or "shared" for mutation.tightening.');
-  }
   return {schemaVersion: SCHEMA_VERSION, setup, params, mutation};
 }
 // File inputs must identify their semantics explicitly. In-memory partial options
@@ -94,4 +102,4 @@ function settingsFromFile(input) {
     throw new Error("Choose continuous-space settings v7 or v8. Hex files belong to the hex engine.");
   return settingsFor(input);
 }
-export {settingsFor, settingsFromFile};
+export {settingsFor, settingsFromFile, importedMutation};

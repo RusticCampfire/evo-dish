@@ -20,7 +20,7 @@ test("offline scripts are self-contained and statically referenced controls exis
   new vm.Script(main);new vm.Script(worker);
   assert.doesNotMatch(html,/<script[^>]+src=|<link rel="stylesheet"/);
   assert.match(html, /<link id="favicon" rel="icon" type="image\/png" sizes="64x64">/);
-  assert.doesNotMatch(html, /F per pellet|describeFood/);
+  assert.doesNotMatch(html, /F per pellet|describeFood|Tighten after success|Parent and daughter/);
   const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(ids).size,ids.length);
   for (const [,id] of main.matchAll(/byId\("([^"]+)"\)/g)) assert.ok(ids.includes(id),"missing "+id);
@@ -193,7 +193,7 @@ test("offline worker accepts live mutation edits while running and restores a pa
   await send("step");
   const original=last("frame");
   await send("run");
-  const mutation={minHeight:1,minWidth:4,tightening:"shared",
+  const mutation={minHeight:1,minWidth:4,
     widenHeight:1.2,widenWidth:1.3,tightenHeight:1.4,tightenWidth:1.5};
   await send("tune",{mutation});
   const edited=last("frame");

@@ -1,5 +1,5 @@
 import {factorKeys} from "./simulation/factors.mjs?v=10";
-import {settingsFor, settingsFromFile, liveMutationKeys} from "./simulation/settings.mjs?v=14";
+import {settingsFor, settingsFromFile, liveMutationKeys} from "./simulation/settings.mjs?v=15";
 
 const STORAGE_KEY = "evo-dish.continuous-presets.v1";
 const GROUPS = [
@@ -58,6 +58,7 @@ const dialog = byId("preset-dialog");
 const notes = byId("settings-note");
 const fields = Object.fromEntries(["setup", "params", "mutation"].map(key => [key, new Map()]));
 const saved = new Map();
+const unavailable = new Map();
 const liveTimers = new Map();
 
 function cancelEdit(input) {
@@ -139,17 +140,6 @@ function mountGroups(onLiveEdit) {
       if (key === "pelletsPerFood") input.setAttribute("aria-label", "Pellets per food unit");
     }
     if (inheritance) {
-      const row = document.createElement("label");
-      row.className = "tightening-rule";
-      row.textContent = "Tighten after success";
-      const select = document.createElement("select");
-      select.id = "tightening";
-      select.name = "mutation.tightening";
-      select.add(new Option("Daughter only", "daughter-only"));
-      select.add(new Option("Parent and daughter", "shared"));
-      fields.mutation.set("tightening", select);
-      row.append(select);
-      container.append(row);
       const help = document.createElement("p");
       help.className = "form-note";
       help.textContent = "Raising a minimum lifts lower values immediately. Lowering it allows future tightening.";
@@ -242,7 +232,7 @@ function refreshPresetOptions() {
 }
 
 function persist(values) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(values)));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify([...unavailable, ...values]));
   saved.clear();
   for (const [key, value] of values) saved.set(key, value);
   refreshPresetOptions();
@@ -252,8 +242,14 @@ function mountPresets() {
   try {
     const cache = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
     for (const [name, settings] of cache) {
-      if (typeof name === "string") saved.set(name, settingsFromFile(settings));
+      if (typeof name !== "string") continue;
+      try {
+        saved.set(name, settingsFromFile(settings));
+      } catch {
+        unavailable.set(name, settings);
+      }
     }
+    if (unavailable.size) note("Some presets require their original simulator. They remain saved in this browser.", true);
   } catch {
     note("The saved presets could not be read. You can still load and download settings files.", true);
   }
@@ -297,7 +293,7 @@ function mountPresets() {
     event.preventDefault();
     try {
       const name = byId("preset-name").value.trim();
-      if (!name || saved.has(name)) throw new Error("Enter a new preset name.");
+      if (!name || saved.has(name) || unavailable.has(name)) throw new Error("Enter a new preset name.");
       const next = new Map(saved);
       next.set(name, readSettings());
       persist(next);

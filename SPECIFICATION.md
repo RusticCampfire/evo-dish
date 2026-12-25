@@ -1,4 +1,4 @@
-# Evo Dish v0.9.0
+# Evo Dish v0.9.1
 
 The browser and headless runners share the continuous-space model. The [v0.6.0 specification](https://github.com/RusticCampfire/evo-dish/blob/f1e5db89d75e72886d28a57d5f065f7477f5089f/SPECIFICATION.md) describes the earlier hex world.
 
@@ -31,14 +31,14 @@ Every entity has a minimum viable mass of 1% of the starting founder mass. Energ
 
 Every entity carries a mutation rectangle. Its height h is the error probability per nonzero coefficient. Its width w is the relative step half-width. On an error, a coefficient x is copied as x × (1 + (2U − 1)w), with U uniform on [0,1). Each eligible coefficient gets independent draws. A zero coefficient stays zero.
 
-Each attempted division selects height or width with equal probability. A failure multiplies the selected dimension by k for the parent alone. Height saturates at 1. A success copies the daughter's coefficients using the parent's pre-attempt rectangle, then divides the selected dimension by k. The daughter inherits the resulting pair exactly. With daughter-only tightening the parent keeps its prior pair. With shared tightening the parent also receives the tighter pair. The parent's bias and energy weight stay as they were. Skipped attempts leave the rectangle alone.
+Each attempted division selects height or width with equal probability. A failure multiplies the selected dimension by k for the parent alone. Height saturates at 1. A success copies the daughter's coefficients using the parent's pre-attempt rectangle, then divides the selected dimension by k. The daughter inherits the resulting pair exactly. The parent keeps its prior pair and its original bias and energy weight. Only the daughter’s coefficients are subject to copying errors. Skipped attempts leave the rectangle alone.
 
-The floors are independent. Founder values and later adjustments are bounded below by the configured minimum for each axis. The defaults are h = 0.55, w = 2, minimum h = 0.001 (0.1% copying-error probability), and minimum w = 0.3 (±30% relative step). Each combination of outcome and axis has its own factor k. The default is 1.1 for all four and the default recipient is the daughter alone. The fixed baseline also supports experimental inherited response factors under relative, retention or logarithmic variation. Zero removes the configured floor for that axis. Numerical bounds keep the pair positive and finite. The engine counts selected axes by outcome, height saturation, representational limits, coefficient error draws and actual changes. If a copy overflows, the engine resamples within the representable portion of the multiplier interval.
+The floors are independent. Founder values and later adjustments are bounded below by the configured minimum for each axis. The defaults are h = 0.55, w = 2, minimum h = 0.001 (0.1% copying-error probability), and minimum w = 0.3 (±30% relative step). Each combination of outcome and axis has its own factor k. The default is 1.1 for all four. The fixed baseline also supports experimental inherited response factors under relative, retention or logarithmic variation. Zero removes the configured floor for that axis. Numerical bounds keep the pair positive and finite. The engine counts selected axes by outcome, height saturation, representational limits, coefficient error draws and actual changes. If a copy overflows, the engine resamples within the representable portion of the multiplier interval.
 
 ### Live mutation edits
 
 An edit after tick t is visible at t and affects reproduction from t + 1. When a minimum rises, replace each living entity’s corresponding value with the larger of its current value and the new minimum. Lowering a minimum leaves the stored values unchanged. The intervention consumes no random draws and leaves genes, inherited factors and attempt counters unchanged.
 
-The recipient rule and the four fixed response factors govern future attempts. Inherited factors remain specific to each entity. The timeline preserves the order of mutation edits within a tick, including a raise followed by a reduction while paused. Earlier ticks retain their original settings and population.
+The four fixed response factors govern future attempts. Inherited factors remain specific to each entity. The timeline preserves the order of mutation edits within a tick, including a raise followed by a reduction while paused. Earlier ticks retain their original settings and population.
 
 See the [engine guide](simplified-evo-dish/README.md) for reproduction traces and CLI usage.

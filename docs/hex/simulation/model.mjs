@@ -1,8 +1,8 @@
 import {Random, foodIncome, chooseActivity, circumference, fits, makeGrid} from "./numerics.mjs";
-import {settingsFor} from "./settings.mjs?v=6";
-import {reproduce} from "./mutation.mjs?v=6";
+import {settingsFor} from "./settings.mjs?v=8";
+import {reproduce} from "./mutation.mjs?v=8";
 
-const VERSION = "0.6.0";
+const VERSION = "0.6.1";
 
 function counters() {
   return {

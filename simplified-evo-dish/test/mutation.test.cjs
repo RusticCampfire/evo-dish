@@ -7,7 +7,7 @@ const {reproduce} = require("../../docs/simulation/mutation.mjs");
 
 const genes = {b: -2, wE: 3};
 const rectangle = {height: .55, width: 2};
-const options = {widenHeight: 1.1, widenWidth: 1.1, tightenHeight: 1.1, tightenWidth: 1.1, tightening: "daughter-only", minHeight: 0, minWidth: 0};
+const options = {widenHeight: 1.1, widenWidth: 1.1, tightenHeight: 1.1, tightenWidth: 1.1, minHeight: 0, minWidth: 0};
 
 function attempt({success, draws, starting = rectangle, settings = options, genome = genes}) {
   const stats = counters();
@@ -36,26 +36,24 @@ test("a failed attempt widens exactly the selected axis without copying", () => 
   assert.equal(saturated.stats.heightSaturations, 1);
 });
 
-test("successful copying uses the old rectangle before either recipient rule tightens", () => {
-  for (const tightening of ["daughter-only", "shared"]) {
-    const settings = {...options, tightening};
-    // .52 lies between the old and new error probabilities. Each gene draws independently.
-    const height = attempt({success: true, settings, draws: [.1, .52, .75, .7]});
-    const pair = {height: .55 / 1.1, width: 2};
-    assert.deepEqual(height.result.childRectangle, pair);
-    assert.deepEqual(height.result.parentRectangle, tightening === "shared" ? pair : rectangle);
-    assert.deepEqual(height.result.childGenes, {b: -4, wE: 3});
-    assert.equal(height.stats.errorDraws, 1);
-    assert.equal(height.stats.heightTightenings, 1);
+test("success preserves the parent and copies before tightening the daughter", () => {
+  const settings = options;
+  // .52 lies between the old and new error probabilities. Each gene draws independently.
+  const height = attempt({success: true, settings, draws: [.1, .52, .75, .7]});
+  const pair = {height: .55 / 1.1, width: 2};
+  assert.deepEqual(height.result.childRectangle, pair);
+  assert.deepEqual(height.result.parentRectangle, rectangle);
+  assert.deepEqual(height.result.childGenes, {b: -4, wE: 3});
+  assert.equal(height.stats.errorDraws, 1);
+  assert.equal(height.stats.heightTightenings, 1);
 
-    const width = attempt({success: true, settings, draws: [.6, .2, 0, .1, .5]});
-    assert.deepEqual(width.result.childRectangle, {height: .55, width: 2 / 1.1});
-    assert.deepEqual(width.result.parentRectangle, tightening === "shared" ? width.result.childRectangle : rectangle);
-    assert.deepEqual(width.result.childGenes, {b: 2, wE: 3});
-    assert.equal(width.stats.errorDraws, 2);
-    assert.equal(width.stats.mutations, 1);
-    assert.equal(width.stats.widthTightenings, 1);
-  }
+  const width = attempt({success: true, settings, draws: [.6, .2, 0, .1, .5]});
+  assert.deepEqual(width.result.childRectangle, {height: .55, width: 2 / 1.1});
+  assert.deepEqual(width.result.parentRectangle, rectangle);
+  assert.deepEqual(width.result.childGenes, {b: 2, wE: 3});
+  assert.equal(width.stats.errorDraws, 2);
+  assert.equal(width.stats.mutations, 1);
+  assert.equal(width.stats.widthTightenings, 1);
   assert.deepEqual(genes, {b: -2, wE: 3});
   assert.deepEqual(rectangle, {height: .55, width: 2});
 });
@@ -82,21 +80,19 @@ test("zero coefficients are preserved and range limits keep rectangle values fin
   assert.equal(copy.stats.copyRangeResamples, 1);
 });
 
-test("success tightens only the selected axis down to its floor for either recipient rule", () => {
+test("success tightens only the selected axis down to its floor for the daughter", () => {
   const starting = {height: .00105, width: .305};
-  for (const tightening of ["daughter-only", "shared"]) {
-    const settings = {...options, tightening, minHeight: .001, minWidth: .3};
-    const height = attempt({success: true, draws: [.1, .001025, .75, .9], starting, settings});
-    assert.deepEqual(height.result.childRectangle, {height: .001, width: .305});
-    assert.deepEqual(height.result.parentRectangle, tightening === "shared" ? height.result.childRectangle : starting);
-    assert.equal(height.stats.errorDraws, 1, "the current copy uses the pre-attempt height");
+  const settings = {...options, minHeight: .001, minWidth: .3};
+  const height = attempt({success: true, draws: [.1, .001025, .75, .9], starting, settings});
+  assert.deepEqual(height.result.childRectangle, {height: .001, width: .305});
+  assert.deepEqual(height.result.parentRectangle, starting);
+  assert.equal(height.stats.errorDraws, 1, "the current copy uses the pre-attempt height");
 
-    const width = attempt({success: true, draws: [.6, 0, .75, .9], starting, settings});
-    assert.deepEqual(width.result.childRectangle, {height: .00105, width: .3});
-    assert.deepEqual(width.result.parentRectangle, tightening === "shared" ? width.result.childRectangle : starting);
-    assert.equal(width.result.childGenes.b, -2 * (1 + .5 * .305), "the current copy uses the pre-attempt width");
+  const width = attempt({success: true, draws: [.6, 0, .75, .9], starting, settings});
+  assert.deepEqual(width.result.childRectangle, {height: .00105, width: .3});
+  assert.deepEqual(width.result.parentRectangle, starting);
+  assert.equal(width.result.childGenes.b, -2 * (1 + .5 * .305), "the current copy uses the pre-attempt width");
 
-    const failure = attempt({success: false, draws: [.6], starting: width.result.childRectangle, settings});
-    assert.deepEqual(failure.result.parentRectangle, {height: .00105, width: .3 * 1.1});
-  }
+  const failure = attempt({success: false, draws: [.6], starting: width.result.childRectangle, settings});
+  assert.deepEqual(failure.result.parentRectangle, {height: .00105, width: .3 * 1.1});
 });

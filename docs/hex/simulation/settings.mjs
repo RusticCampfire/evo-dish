@@ -1,4 +1,4 @@
-import defaults from "./defaults.json?v=6" with {type: "json"};
+import defaults from "./defaults.json?v=8" with {type: "json"};
 
 const SCHEMA_VERSION = defaults.schemaVersion;
 const PRE_FLOORS_SCHEMA_VERSION = 4;
@@ -25,6 +25,15 @@ function overlay(base, changes, label) {
 }
 function fraction(x) { return x >= 0 && x <= 1; }
 function count(x) { return Number.isSafeInteger(x) && x >= 0; }
+// Normalize the old default at import only. Other rules cannot be replayed faithfully.
+function importedMutation(mutation) {
+  if (!Object.hasOwn(record(mutation, "mutation"), "tightening")) return mutation;
+  const {tightening, ...values} = mutation;
+  if (tightening !== "daughter-only")
+    throw new Error("This file uses a retired division rule. Open it with its original simulator.");
+  return values;
+}
+
 function settingsFor(input = {}) {
   record(input, "settings");
   let source = input;
@@ -45,7 +54,8 @@ function settingsFor(input = {}) {
   keys(source, ["schemaVersion", "setup", "params", "mutation"], "model");
   const setup = overlay(defaults.setup, source.setup === undefined ? {} : source.setup, "setup");
   const params = overlay(defaults.params, source.params === undefined ? {} : source.params, "params");
-  const mutationInput = source.mutation === undefined ? {} : source.mutation;
+  const mutationInput = source.mutation === undefined ? {} :
+    (input.format || input.schemaVersion ? importedMutation(source.mutation) : source.mutation);
   const mutation = version === PRE_FLOORS_SCHEMA_VERSION ?
     {...overlay(preFloorsMutation, mutationInput, "mutation"), minHeight: 0, minWidth: 0} :
     overlay(defaults.mutation, mutationInput, "mutation");
@@ -55,15 +65,12 @@ function settingsFor(input = {}) {
   for (const key of ["failedAttemptFraction", "growthProbability", "stirringProbability", "growthFraction", "divisionLoss", "suddenDeath"]) if (!fraction(params[key])) throw new RangeError(key + " must lie between 0 and 1.");
   if (params.offspringShare <= 0 || params.offspringShare >= 1) throw new RangeError("offspringShare must lie strictly between 0 and 1.");
   if (params.foodMean > 0 && params.foodSD > 0 && (params.foodMean / params.foodSD) ** 2 === 0) throw new RangeError("The food income shape is too small to represent.");
-  const {height, width, minHeight, minWidth, factor, tightening} = mutation;
+  const {height, width, minHeight, minWidth, factor} = mutation;
   if (height <= 0 || !fraction(height) || width <= 0 || factor <= 1) {
     throw new RangeError("Mutation requires 0 < height <= 1, width > 0 and factor > 1.");
   }
   if (!fraction(minHeight) || minWidth < 0) {
     throw new RangeError("Mutation minHeight must be between 0 and 1 and minWidth must be nonnegative.");
-  }
-  if (tightening !== "daughter-only" && tightening !== "shared") {
-    throw new RangeError('Use "daughter-only" or "shared" for mutation.tightening.');
   }
   return {schemaVersion: SCHEMA_VERSION, setup, params, mutation};
 }

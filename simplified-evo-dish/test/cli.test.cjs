@@ -12,14 +12,14 @@ test("CLI reads only the new preset format and reproduces the JSON report", t =>
   const config = join(dir, "test.evoset"), out = join(dir, "result.json");
   const preset = {format:"evo-dish-continuous-preset",version:7,name:"Test",
     settings:{setup:{radius:1,founders:3},params:{foodSupply:4,pelletCount:8},
-      mutation:{height:.55,width:2,minHeight:.002,minWidth:.2,factorInheritance:"fixed",widenHeight:1.1,widenWidth:1.1,tightenHeight:1.1,tightenWidth:1.1,tightening:"shared"}}};
+      mutation:{height:.55,width:2,minHeight:.002,minWidth:.2,factorInheritance:"fixed",widenHeight:1.1,widenWidth:1.1,tightenHeight:1.1,tightenWidth:1.1}}};
   writeFileSync(config,JSON.stringify(preset));
   const args=[runner,"--config",config,"--seed","42","--ticks","10","--growth",".15","--leap","1"];
   execFileSync(process.execPath,[...args,"--out",out]);
   const saved=readFileSync(out,"utf8");
   assert.equal(execFileSync(process.execPath,args,{encoding:"utf8"}),saved);
   const r=JSON.parse(saved);
-  assert.equal(r.version,"0.9.0");
+  assert.equal(r.version,"0.9.1");
   assert.deepEqual(r.settings.mutation,preset.settings.mutation);
   assert.equal(r.settings.params.leap,1);
   writeFileSync(config,JSON.stringify({...preset,format:"evo-dish-preset",version:2}));

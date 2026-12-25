@@ -1,4 +1,4 @@
-import {makeRun, restore, editedSettings} from "./run.mjs?v=14";
+import {makeRun, restore, editedSettings} from "./run.mjs?v=15";
 
 // The live run alone owns the edit log. Each tick has one parameter snapshot
 // and any ordered mutation edits. A seek never edits the live run or its RNG.

@@ -49,13 +49,12 @@ function copyGenome(genes, {height, width}, random, stats) {
 export function reproduce(genes, rectangle, settings, success, random, stats, factors = settings) {
   const axis = pickAxis(random);
   const adjusted = adjust(rectangle, axis, settings, success, stats, factors);
-  const parentRectangle = !success || settings.tightening === "shared" ? adjusted : rectangle;
   if (!success) {
     stats[axis === "height" ? "heightWidenings" : "widthWidenings"]++;
-    return {axis, parentRectangle};
+    return {axis, parentRectangle: adjusted};
   }
 
   stats[axis === "height" ? "heightTightenings" : "widthTightenings"]++;
   const childGenes = copyGenome(genes, rectangle, random, stats);
-  return {axis, parentRectangle, childRectangle: adjusted, childGenes};
+  return {axis, parentRectangle: rectangle, childRectangle: adjusted, childGenes};
 }

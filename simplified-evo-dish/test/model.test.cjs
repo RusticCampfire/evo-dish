@@ -9,13 +9,12 @@ const {settingsFor} = require("../settings.cjs");
 const {runReport} = require("../run.cjs");
 
 function fixture(params = {}, setup = {}, seed = "fixture") {
-  const {tightening = "daughter-only", ...physical} = params;
   return new Simulation({seed, settings: {
     setup: {radius: 1, founders: 1, initialMass: 10, initialEnergy: 0,
       biasLow: -1000, biasHigh: -1000, weightRange: 0, ...setup},
     params: {foodSupply: 0, suddenDeath: 0, persistence: 0, connectionCost: 0,
-      growthProbability: 0, leap: 0, ...physical},
-    mutation: {height: 0.55, width: 2, tightening},
+      growthProbability: 0, leap: 0, ...params},
+    mutation: {height: 0.55, width: 2},
   }});
 }
 

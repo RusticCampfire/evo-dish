@@ -1,6 +1,6 @@
 import {reproductionProfile} from "./reproduction-profile.mjs";
-import {mountEditor} from "./dish-settings.mjs?v=6";
-import {VERSION} from "./simulation/model.mjs?v=6";
+import {mountEditor} from "./dish-settings.mjs?v=8";
+import {VERSION} from "./simulation/model.mjs?v=8";
 
 const byId = id => document.getElementById(id);
 const play = byId("play");
@@ -23,7 +23,7 @@ const loadRun = byId("load-run");
 const runFile = byId("run-file");
 const fileStatus = byId("file-status");
 const editor = mountEditor(tune);
-const worker = new Worker(new URL("./dish-worker.mjs?v=7", import.meta.url), {type: "module"});
+const worker = new Worker(new URL("./dish-worker.mjs?v=8", import.meta.url), {type: "module"});
 const whole = new Intl.NumberFormat();
 const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumSignificantDigits: 3});
 const compact = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 4});
@@ -176,8 +176,7 @@ function paint() {
   byId("height").textContent = display(sample.meanMutationHeight, percent);
   byId("width").textContent = display(sample.meanMutationWidth, compact);
   byId("dish-size").textContent = cells.length + " hexes";
-  byId("active-run").textContent = "Active seed " + seed + " · " +
-    (settings.mutation.tightening === "shared" ? "Parent and daughter" : "Daughter only") +
+  byId("active-run").textContent = "Active seed " + seed +
     " · Stirring " + display(settings.params.stirringProbability, percent);
   if (byId("run-readings").parentElement.open) observe();
   if (byId("inspector").open) inspect();

@@ -30,3 +30,25 @@ test("the two floors accept zero and reject values outside their domains", () =>
   assert.throws(() => settingsFor({mutation: {minWidth: -1}}), /minWidth/);
   assert.throws(() => settingsFor({mutation: {minWidth: Infinity}}), /minWidth/);
 });
+
+test("both simulators read compatible presets without exposing a choice of recipient", () => {
+  const hex = require("../../docs/hex/simulation/settings.mjs");
+  for (const api of [{settingsFor, settingsFromFile}, hex]) {
+    const current = api.settingsFor();
+    assert.ok(!Object.hasOwn(current.mutation, "tightening"));
+    const old = structuredClone(current);
+    old.mutation.tightening = "daughter-only";
+    assert.deepEqual(api.settingsFromFile(old), current);
+    old.mutation.tightening = "shared";
+    assert.throws(() => api.settingsFromFile(old), /retired division rule/);
+    assert.throws(() => api.settingsFor({mutation:{tightening:"shared"}}), /Unknown/);
+  }
+  const {reproduce} = require("../../docs/hex/simulation/mutation.mjs");
+  const rect = {height:1,width:2}, genes = {b:-2,wE:3};
+  const {parentRectangle,childRectangle,childGenes} = reproduce(genes,rect,
+    hex.settingsFor().mutation,true,{unit:()=>.75},require("../../docs/hex/simulation/model.mjs").counters());
+  assert.deepEqual(genes, {b:-2,wE:3});
+  assert.deepEqual(parentRectangle, {height:1,width:2});
+  assert.deepEqual(childRectangle, {height:1,width:2/1.1});
+  assert.deepEqual(childGenes, {b:-4,wE:6});
+});

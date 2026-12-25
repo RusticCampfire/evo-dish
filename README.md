@@ -1,12 +1,12 @@
 # Evo Dish · Adaptive mutation rates
 
-**[Run Evo Dish v0.9.0](https://rusticcampfire.github.io/evo-dish/)** · [Model](SPECIFICATION.md) · [Command line](simplified-evo-dish/README.md) · [Previous hex simulator](https://rusticcampfire.github.io/evo-dish/hex/)
+**[Run Evo Dish v0.9.1](https://rusticcampfire.github.io/evo-dish/)** · [Model](SPECIFICATION.md) · [Command line](simplified-evo-dish/README.md) · [Previous hex simulator](https://rusticcampfire.github.io/evo-dish/hex/)
 
 Watch entities compete for food, grow and reproduce in a circular dish. Click an entity to follow it and see how its feeding area changes with mass. All simulation work runs locally in your browser.
 
 For offline use, [download the standalone file](https://github.com/RusticCampfire/evo-dish/raw/refs/heads/main/Evo-Dish-Continuous.html) and open it in a modern browser. Press **Run** to start or **Step** to advance one tick.
 
-Settings now use schema 8. The app also imports continuous v7 presets and v0.8.0 checkpoints. For earlier hex runs, use the [v0.6.0 simulator](https://rusticcampfire.github.io/evo-dish/hex/) and its [archived source](https://github.com/RusticCampfire/evo-dish/tree/f1e5db89d75e72886d28a57d5f065f7477f5089f). The [two-regime control](https://github.com/RusticCampfire/evo-dish/tree/37ab63c32ea35de3fc48615f3578640a631f590c) also remains available.
+Settings now use schema 8. The app also imports continuous v7 presets and v0.8.0 checkpoints. For earlier hex runs, use the [v0.6.1 simulator](https://rusticcampfire.github.io/evo-dish/hex/) and its [archived source](https://github.com/RusticCampfire/evo-dish/tree/f1e5db89d75e72886d28a57d5f065f7477f5089f). The [two-regime control](https://github.com/RusticCampfire/evo-dish/tree/37ab63c32ea35de3fc48615f3578640a631f590c) also remains available.
 
 ## Explore a run
 
@@ -29,11 +29,11 @@ New runs open paused with **Max** speed and a **0.5 s** display refresh. Loading
 
 ## Change mutation during a run
 
-Under **Inheritance · Live**, raising **Minimum height** or **Minimum width** immediately raises every value below that minimum. Lowering a minimum lets future successes tighten further. It leaves current values in place. **Tighten after success** determines who tightens on the next successful division.
+Under **Inheritance · Live**, raising **Minimum height** or **Minimum width** immediately raises every value below that minimum. Lowering a minimum lets future successes tighten further. It leaves current values in place.
 
 In **Fixed** mode all four **Response factors** apply live, starting with the next attempt. In inherited modes the four inputs set founder values for a new run. Existing lineages keep their own factors.
 
-For a comparison, pause and save the run before changing a minimum. Reload that checkpoint to test each value against the same population. Saved runs with live mutation edits use run format 4 and require the updated viewer. Older runs still load.
+For a comparison, pause and save the run before changing a minimum. Reload that checkpoint to test each value against the same population. Saved runs with live mutation edits use run format 4 and require the updated viewer. Older files using the default division rule still load. To replay a file with an incompatible rule, use its original simulator.
 
 ## Continuous 01
 

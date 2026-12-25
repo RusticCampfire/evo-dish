@@ -1,6 +1,6 @@
 import {initialFactors} from "./simulation/factors.mjs?v=10";
-import {Simulation, VERSION, counters} from "./simulation/model.mjs?v=12";
-import {settingsFor, settingsFromFile, liveMutationKeys} from "./simulation/settings.mjs?v=14";
+import {Simulation, VERSION, counters} from "./simulation/model.mjs?v=15";
+import {settingsFor, settingsFromFile, liveMutationKeys, importedMutation} from "./simulation/settings.mjs?v=15";
 
 
 const HISTORY_INTERVAL = 10;
@@ -12,7 +12,7 @@ function editedSettings(settings, params, mutation) {
   const allowed = liveMutationKeys(settings.mutation.factorInheritance);
   if (!mutation || typeof mutation !== "object" || Array.isArray(mutation) ||
       Object.keys(mutation).some(key => !allowed.includes(key)))
-    throw new Error("Only mutation minimums, tightening and fixed response factors can change live.");
+    throw new Error("Only mutation minimums and fixed response factors can change live.");
   return settingsFor({...settings, params: {...settings.params, ...params},
     mutation: {...settings.mutation, ...mutation}});
 }
@@ -127,11 +127,11 @@ async function makeRun(seed, settings) {
 
 async function restore(saved) {
   const legacy = saved?.version === 2 && saved.engine === "0.8.0";
-  if (saved?.format !== RUN_FORMAT || (!legacy && (![3, 4].includes(saved.version) || saved.engine !== VERSION)) ||
+  if (saved?.format !== RUN_FORMAT || (!legacy && (![3, 4].includes(saved.version) || ![VERSION, "0.9.0"].includes(saved.engine))) ||
       saved.state?.engine !== saved.engine || saved.state.tick !== saved.tick || !Array.isArray(saved.changes) ||
       saved.initialSettings?.schemaVersion !== (legacy ? 7 : 8) ||
       saved.state.settings?.schemaVersion !== saved.initialSettings.schemaVersion)
-    throw new Error("Choose a continuous-space run from v0.8.0 or v" + VERSION + ".");
+    throw new Error("Choose a continuous-space run from v0.8.0, v0.9.0 or v" + VERSION + ".");
   const initial = settingsFromFile(saved.initialSettings);
   const next = await makeRun(saved.seed, initial);
   next.sim.restore({...saved.state, engine: VERSION});
@@ -145,6 +145,8 @@ async function restore(saved) {
     if (base.version !== 2 || base.engine !== "0.8.0" || base.seed !== saved.seed ||
         !Number.isSafeInteger(base.tick) || base.tick < 0 || base.tick > saved.tick)
       throw new Error("Invalid starting checkpoint.");
+    settingsFromFile(base.initialSettings);
+    settingsFromFile(base.state.settings);
     next.legacyStart = base;
   }
   let previous = -1, expected = initial;
@@ -157,8 +159,8 @@ async function restore(saved) {
     if (Object.hasOwn(change, "mutationEdits")) {
       if (saved.version !== 4 || !Array.isArray(change.mutationEdits) || !change.mutationEdits.length ||
           change.tick < (next.legacyStart?.tick ?? 0)) throw new Error("Invalid mutation history.");
-      for (const edit of change.mutationEdits) expected = editedSettings(expected, {}, edit);
-      entry.mutationEdits = structuredClone(change.mutationEdits);
+      entry.mutationEdits = structuredClone(change.mutationEdits.map(importedMutation));
+      for (const edit of entry.mutationEdits) expected = editedSettings(expected, {}, edit);
     }
     next.changes.push(entry);
     previous = change.tick;

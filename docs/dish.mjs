@@ -2,8 +2,8 @@ import {mountFavicon} from "./dish-favicon.mjs?v=12";
 import {createPelletPainter, foodInReach} from "./dish-pellets.mjs?v=11";
 import {factorKeys} from "./simulation/factors.mjs?v=10";
 import {reproductionProfile} from "./reproduction-profile.mjs";
-import {mountEditor} from "./dish-settings.mjs?v=14";
-import {VERSION} from "./simulation/model.mjs?v=12";
+import {mountEditor} from "./dish-settings.mjs?v=15";
+import {VERSION} from "./simulation/model.mjs?v=15";
 
 const byId = id => document.getElementById(id);
 const play = byId("play");
@@ -28,7 +28,7 @@ const loadRun = byId("load-run");
 const runFile = byId("run-file");
 const fileStatus = byId("file-status");
 const editor = mountEditor(tune);
-const worker = new Worker(new URL("./dish-worker.mjs?v=14", import.meta.url), {type: "module"});
+const worker = new Worker(new URL("./dish-worker.mjs?v=15", import.meta.url), {type: "module"});
 const whole = new Intl.NumberFormat();
 const percent = new Intl.NumberFormat(undefined, {style: "percent", maximumSignificantDigits: 3});
 const compact = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 4});
@@ -316,8 +316,7 @@ function paint() {
   warning.textContent = limits ? display(limits) + " of " + display(4 * sample.population) +
     " inherited factors are at a numerical limit." : "";
   showReadings(byId("factor-readings"), sample.population ? factorReadings(sample) : []);
-  byId("active-run").textContent = (reviewing() ? "Seed " : "Active seed ") + seed + " · " + mode + " · " +
-    (settings.mutation.tightening === "shared" ? "Parent and daughter" : "Daughter only") +
+  byId("active-run").textContent = (reviewing() ? "Seed " : "Active seed ") + seed + " · " + mode +
     " · Stirring " + display(settings.params.leap, compact);
   if (byId("run-readings").parentElement.open) observe();
   inspect();

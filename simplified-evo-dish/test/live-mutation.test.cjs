@@ -26,7 +26,7 @@ test("live minimums only lift values below each floor, with no tick or random dr
   assert.equal(run.sim.tick, 0);
 });
 
-test("the next copying event uses the new bounds, recipient and all four fixed factors", async () => {
+test("the next copying event uses the new bounds and all four fixed factors", async () => {
   for (const [success, axis, expected] of [
     [false, "height", {height:.75,width:4}], [false, "width", {height:.5,width:12}],
     [true, "height", {height:.25,width:4}], [true, "width", {height:.5,width:1}],
@@ -34,7 +34,7 @@ test("the next copying event uses the new bounds, recipient and all four fixed f
     const run = await makeRun("factors", {mutation:{height:.01,width:.4}});
     const parent = run.sim.entities[0];
     run.tune({}, {minHeight:.5,minWidth:4});
-    run.tune({}, {...factors, tightening:"shared",minHeight:.01,minWidth:.3});
+    run.tune({}, {...factors,minHeight:.01,minWidth:.3});
     if (!success) parent.energy = 0;
     let event;
     run.sim.onAttempt = value => {event = value;};
@@ -42,7 +42,7 @@ test("the next copying event uses the new bounds, recipient and all four fixed f
     run.sim.random = {unit: () => draws.shift()};
     const child = run.sim.divide(parent, counters());
     assert.equal(event.success,success);
-    assert.deepEqual(parent.mutation,expected);
+    assert.deepEqual(parent.mutation,success ? {height:.5,width:4} : expected);
     if (success) {
       assert.deepEqual(event.child.copying,{height:.5,width:4});
       assert.deepEqual(child.mutation, expected);
@@ -55,12 +55,12 @@ test("an invalid edit changes nothing and inherited factors remain individual", 
     const run = await makeRun("inherit", {mutation:{factorInheritance}});
     run.step();
     const before = run.save();
-    for (const mutation of [{minHeight:1.1},{minWidth:-1},{tightening:"other"},
+    for (const mutation of [{minHeight:1.1},{minWidth:-1},{tightening:"shared"},
       {height:.8},{width:1},{factorInheritance:"fixed"},factors]) {
       assert.throws(() => run.tune({leap:0},mutation));
       assert.deepEqual(run.save(),before);
     }
-    run.tune({}, {minHeight:1,minWidth:5,tightening:"shared"});
+    run.tune({}, {minHeight:1,minWidth:5});
     assert.deepEqual(run.sim.entities.map(e=>e.factors),before.state.entities.map(e=>e.factors));
     assert.deepEqual((await restore(json(run.save()))).save(),run.save());
   }
@@ -83,7 +83,7 @@ test("replay includes multiple paused edits at tick zero, a cached tick and a ch
     if (t===0 || t===64 || t===80) {
       run.tune({}, {minHeight:1, minWidth:3+t});
       run.tune({leap:.2});
-      run.tune({}, {minHeight:.001, minWidth:.3, ...factors, tightening:"shared"});
+      run.tune({}, {minHeight:.001, minWidth:.3, ...factors});
       assert.ok(run.sim.entities.length);
       assert.ok(run.sim.entities.every(e => e.mutation.height===1 && e.mutation.width>=3+t));
       if (t%10===0) assert.deepEqual(run.history.at(-1),run.sample());
@@ -111,4 +111,40 @@ test("replay includes multiple paused edits at tick zero, a cached tick and a ch
   invalid.changes[0].mutationEdits = [];
   await assert.rejects(restore(invalid),/mutation history/);
   assert.equal((await restore(json((await makeRun("prior",{})).save()))).save().version,3);
+});
+
+test("prior default runs load without a selector and incompatible histories are rejected", async () => {
+  const run = await makeRun("previous", {});
+  run.step();
+  run.tune({}, {minHeight: .2});
+  const old = json(run.save());
+  old.engine = old.state.engine = "0.9.0";
+  const edit = old.changes[0].mutationEdits[0];
+  const records = [old.initialSettings.mutation, old.state.settings.mutation, edit];
+  for (const record of records) record.tightening = "daughter-only";
+  const restored = await restore(old);
+  assert.deepEqual(restored.save(), run.save());
+  restored.step();
+  run.step();
+  assert.deepEqual(restored.save(), run.save());
+  for (const record of records) {
+    record.tightening = "shared";
+    await assert.rejects(restore(old), /retired division rule/);
+    record.tightening = "daughter-only";
+  }
+  assert.throws(() => run.tune({}, {tightening:"daughter-only"}), /change live/);
+});
+
+test("even at 100% error probability only the daughter receives mutations and a tighter rectangle", async () => {
+  const run = await makeRun("preservation", {mutation:{height:1,width:2}});
+  const parent = run.sim.entities[0];
+  parent.genes = {b:-2,wE:3};
+  const draws = [.25,.75,.75];
+  run.sim.random = {unit: () => draws.shift()};
+  const child = run.sim.divide(parent,counters());
+  assert.deepEqual(parent.genes,{b:-2,wE:3});
+  assert.deepEqual(parent.mutation,{height:1,width:2});
+  assert.deepEqual(child.genes,{b:-4,wE:6});
+  assert.deepEqual(child.mutation,{height:1/1.1,width:2});
+  assert.equal(draws.length,0);
 });
